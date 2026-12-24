@@ -112,6 +112,3 @@ egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "6efc317490d9
 egui_glow = { git = "https://github.com/storytold/egui.git", rev = "6efc317490d9aaac118cd7a2bc9471b0a2eca96d" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "6efc317490d9aaac118cd7a2bc9471b0a2eca96d" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "3fd7ae64762f82a73b78bd24f453f82c4291067d" }
-# Taffy (Blitz's layout) from MailCraft's branch of it (aknuth/taffy `mailcraft`: 0.15.1 and the
-# fixes its PATCHES.md lists). Only `mailcraft-html` builds it, so the fuzz workspace has no pin.
-taffy = { git = "https://github.com/aknuth/taffy.git", rev = "ed5a6aabc8ca8d0252437dc80b766f4e98d20a68" }

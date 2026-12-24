@@ -206,11 +206,12 @@ fn what_isnt_a_cell_in_a_table_gets_a_cell_of_its_own() {
 fn a_picture_keeps_its_height_beside_a_min_width() {
     // Shopify's spacer: as wide as the mail, no height.
     let png: &[u8] = include_bytes!("tests/red.png");
-    let html = r#"<body style="margin:0"><img src="https://shop.example/spacer.png" height="1" style="min-width: 600px; height: 0;"><p style="margin:0;line-height:20px">after</p></body>"#;
+    let html = r#"<!DOCTYPE html><body style="margin:0"><img src="https://shop.example/spacer.png" height="1" style="min-width: 600px; height: 0;"><p style="margin:0;line-height:20px">after</p></body>"#;
     let mut p = Page::new(html, 700, 1.0, false).unwrap();
     p.give("https://shop.example/spacer.png", png.to_vec()).unwrap();
     assert!(p.update().unwrap(), "laid out again");
-    assert!(p.height() < 40.0, "not 600 pixels tall: {}", p.height());
+    // The line the picture is on is as tall as a line of text, as in Chrome.
+    assert!(p.height() < 60.0, "not 600 pixels tall: {}", p.height());
 }
 
 #[test]

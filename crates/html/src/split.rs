@@ -8,7 +8,7 @@
 //! block a browser makes there has none.
 
 use super::*;
-use blitz_dom::{Attribute, NodeId};
+use blitz_dom::{Attribute, CopyStyleGetters, NodeId};
 use style::values::specified::box_::{DisplayInside, DisplayOutside};
 
 /// Splits each inline element that holds a block; `true` when any was.

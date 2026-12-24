@@ -7,7 +7,7 @@
 //! `mailcraft-cell`, which no mail's style sheet names), once the styles say what's displayed how.
 
 use super::*;
-use blitz_dom::{Attribute, NodeId, QualName, ns};
+use blitz_dom::{Attribute, CopyStyleGetters, NodeId, QualName, ns};
 use style::values::specified::box_::{DisplayInside, DisplayOutside};
 
 /// What a box needs around the children that don't fit in it.

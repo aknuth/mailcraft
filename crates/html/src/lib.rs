@@ -151,8 +151,8 @@ impl Page {
             ..Default::default()
         };
         // A mail's HTML part is text/html: parsed as HTML whatever its DOCTYPE, as browsers do (an
-        // XHTML DOCTYPE would make Blitz's sniffing parse it as XML).
-        let doc = guarded(|| HtmlDocument::from_html_without_sniffing(html, config))?;
+        // XHTML DOCTYPE makes `from_markup` parse it as XML).
+        let doc = guarded(|| HtmlDocument::from_html(html, config))?;
         let d = guarded(|| depth(&doc))?;
         if d > MAX_DEPTH {
             return Err(Refused::TooDeep(d));
@@ -170,7 +170,7 @@ impl Page {
         let doc = &mut self.doc;
         let h = guarded(|| {
             doc.handle_messages();
-            doc.resolve(0.0);
+            doc.resolve_at_frame_time();
             // What Blitz doesn't do yet, done to the page once its styles are known; a change
             // gives new boxes (styled by the next pass) that may need it too.
             for _ in 0..ROUNDS {
@@ -179,7 +179,7 @@ impl Page {
                 if !(wrapped | split) {
                     break;
                 }
-                doc.resolve(0.0);
+                doc.resolve_at_frame_time();
             }
             doc.root_element().final_layout().size.height
         })?;

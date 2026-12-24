@@ -10,19 +10,19 @@ description = "MailCraft: HTML mail laid out and drawn by a browser's CSS engine
 workspace = true
 
 [dependencies]
-# Blitz from MailCraft's branch of it (aknuth/blitz `mailcraft`: beta.4 and the fixes its
+# Blitz from MailCraft's branch of it (aknuth/blitz `mailcraft-beta8`: beta.8 and the fixes its
 # PATCHES.md lists), all at one revision. Blitz: Stylo (Servo's CSS engine), Taffy (layout) and
 # Parley (text), without a script engine or a network client; pictures come only through
 # `Page::give`. Stylo and its parsers are MPL-2.0 (file by file); Blitz is MIT OR Apache-2.0.
-blitz-html = { git = "https://github.com/aknuth/blitz", rev = "a70a927c6eca6399bb1dc8e0da615cff0c336184" }
-blitz-dom = { git = "https://github.com/aknuth/blitz", rev = "a70a927c6eca6399bb1dc8e0da615cff0c336184", default-features = false, features = ["svg", "system-fonts", "complex-scripts", "text-transform-icu"] }
-blitz-paint = { git = "https://github.com/aknuth/blitz", rev = "a70a927c6eca6399bb1dc8e0da615cff0c336184", default-features = false, features = ["svg"] }
-blitz-traits = { git = "https://github.com/aknuth/blitz", rev = "a70a927c6eca6399bb1dc8e0da615cff0c336184" }
-anyrender = "0.14"
-anyrender_vello_cpu = "0.18"
+blitz-html = { git = "https://github.com/aknuth/blitz", rev = "d0218d3e3ffe77e291951936da52909bfb783fb9" }
+blitz-dom = { git = "https://github.com/aknuth/blitz", rev = "d0218d3e3ffe77e291951936da52909bfb783fb9", default-features = false, features = ["svg", "system-fonts", "complex-scripts", "text-transform-icu"] }
+blitz-paint = { git = "https://github.com/aknuth/blitz", rev = "d0218d3e3ffe77e291951936da52909bfb783fb9", default-features = false, features = ["svg"] }
+blitz-traits = { git = "https://github.com/aknuth/blitz", rev = "d0218d3e3ffe77e291951936da52909bfb783fb9" }
+anyrender = "0.16"
+anyrender_vello_cpu = "0.20"
 bytes = "1"
 # Stylo itself, the version Blitz uses: the computed `display` the anonymous table boxes need.
-style = { package = "stylo", version = "=0.22.0", default-features = false }
+style = { package = "stylo", version = "=0.26.0", default-features = false }
 # The system's fonts through fontconfig loaded at run time, as egui loads it (the two share
 # fontconfig's bindings, which build one way or the other for both).
-fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+fontique = { version = "0.14", default-features = false, features = ["fontconfig-dlopen"] }
