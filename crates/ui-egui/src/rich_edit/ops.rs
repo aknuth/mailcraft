@@ -27,6 +27,9 @@ pub(crate) enum Op {
     Unlink,
     /// Text put in at the cursor (in place of the selection), as typing would.
     Insert(String),
+    /// A template put in at the cursor (in place of the selection) with its own look (issue
+    /// #327); its words alone in a message sent as plain text, as typing would put them.
+    Template(String, Styles),
 }
 
 /// Apply `op` to the selection (or to what's typed next, when nothing is selected).
@@ -40,6 +43,19 @@ pub(crate) fn apply(ed: &mut Editor, c: &mut Compose, op: Op) {
         replace(ed, c, sel, text, style);
         return;
     }
+    if let Op::Template(text, styles) = &op {
+        if c.plain {
+            let style = ed.typing.clone().unwrap_or_else(|| typing_style(&c.body, &c.styles, sel.start));
+            replace(ed, c, sel, text, style);
+            return;
+        }
+        ed.remember(c, sel.end);
+        rich::splice(&mut c.body, &mut c.styles, sel.clone(), text, styles);
+        let end = sel.start.saturating_add(text.chars().count());
+        ed.sel = end..end;
+        ed.typing = None;
+        return;
+    }
     let collapsed = sel.is_empty();
     // With nothing selected, a character's look is only how what's typed next looks: the text
     // is as it was, so it's no undo step (one made the next Undo seem to do nothing, and took
@@ -51,6 +67,7 @@ pub(crate) fn apply(ed: &mut Editor, c: &mut Compose, op: Op) {
     let base = ed.typing.clone().unwrap_or_else(|| typing_style(&c.body, &c.styles, sel.start));
     let toggled = |get: fn(&Style) -> bool| -> bool { if collapsed { !get(&base) } else { !rich::all(&c.body, &c.styles, sel.clone(), get) } };
     type F = Box<dyn Fn(&Style) -> Style>;
+    let message_size = c.base_size();
     let char_op: Option<F> = match op.clone() {
         Op::Bold => {
             let on = toggled(|s| s.bold);
@@ -68,13 +85,14 @@ pub(crate) fn apply(ed: &mut Editor, c: &mut Compose, op: Op) {
             let on = toggled(|s| s.strike);
             Some(Box::new(move |s| Style { strike: on, ..s.clone() }))
         }
-        Op::Size(z) => Some(Box::new(move |s| Style { size: (z != rich::DEFAULT_SIZE).then_some(z), ..s.clone() })),
+        // The message's own size (issue #267) is no size of the text's own.
+        Op::Size(z) => Some(Box::new(move |s| Style { size: (z != message_size).then_some(z), ..s.clone() })),
         Op::Font(f) => Some(Box::new(move |s| Style { font: f.clone(), ..s.clone() })),
         Op::Grow | Op::Shrink => {
             let up = op == Op::Grow;
             Some(Box::new(move |s| {
-                let z = rich::step_size(s.size(), up);
-                Style { size: (z != rich::DEFAULT_SIZE).then_some(z), ..s.clone() }
+                let z = rich::step_size(s.size.unwrap_or(message_size), up);
+                Style { size: (z != message_size).then_some(z), ..s.clone() }
             }))
         }
         Op::Color(col) => Some(Box::new(move |s| Style { color: col, ..s.clone() })),

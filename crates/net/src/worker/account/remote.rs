@@ -82,6 +82,36 @@ impl Conn {
         }
     }
 
+    /// Give message `key` the subject `subject` on the server ([`Op::SetSubject`], issue #392):
+    /// IMAP and JMAP keep a message as it came, so it's replaced by a copy with it; Exchange and
+    /// Microsoft 365 change it in place. Its key now; `None` when it's gone from the server,
+    /// nothing done. A POP account's is on this computer, changed there already.
+    pub(crate) fn set_subject(
+        &mut self,
+        jstate: &mut jmap::State,
+        store: &Store,
+        key: &MessageKey,
+        subject: &str,
+        trash: Option<&str>,
+    ) -> Result<Option<MessageKey>> {
+        match self {
+            Conn::Imap(c) => super::changes::imap_set_subject(c, store, key, subject, trash),
+            Conn::Jmap(c) => jmap::set_subject(c, jstate, store, key, subject),
+            Conn::Ews(_) | Conn::Graph(_) => {
+                let op = Op::SetSubject { key: key.clone(), subject: subject.to_string(), was: String::new() };
+                self.apply_remote(jstate, &op, None)?;
+                // The source kept here says it too, as the server keeps it: a sync reads again
+                // only the sources it hasn't, and one opened, replied to or forwarded is read here.
+                let said: String = mailcraft_mime::clean_subject(subject).chars().take(crate::ews::SUBJECT_MAX).collect();
+                if let Err(e) = store.rewrite_body(key, mailcraft_mime::is_text_first, |raw| mailcraft_mime::with_subject(raw, &said)) {
+                    log::warn!("{}: the message's source here keeps its old subject: {e}", key.account);
+                }
+                Ok(Some(key.clone()))
+            }
+            Conn::Pop => Ok(Some(key.clone())),
+        }
+    }
+
     /// The automatic replies a server keeps itself (JMAP, Graph, Exchange), first changed to
     /// `set` when given; POP has none. `None` for IMAP: its go through ManageSieve, on a
     /// connection of their own.
@@ -94,6 +124,21 @@ impl Conn {
             Conn::Imap(_) => return None,
         };
         Some(r)
+    }
+
+    /// The work time an Exchange or Microsoft 365 mailbox keeps, first changed to `set` when
+    /// given and the mailbox's is still as seen (`work_time`); `None` when it has none, and
+    /// whether it was written. Other mail servers keep none (a CalDAV server's is the worker's
+    /// to ask).
+    pub(crate) fn work_time(
+        &self,
+        set: Option<(&mailcraft_model::pim::work_hours::WorkHours, Option<&mailcraft_model::pim::work_hours::WorkHours>)>,
+    ) -> Result<(Option<mailcraft_model::pim::work_hours::WorkHours>, bool)> {
+        match self {
+            Conn::Graph(c) => c.work_time(set),
+            Conn::Ews(c) => c.work_time(set),
+            Conn::Imap(_) | Conn::Jmap(_) | Conn::Pop => Err(NetError::No("this account's server keeps no work time".into())),
+        }
     }
 
     /// File a draft in `folder` on a server reached through its API (JMAP, Graph, Exchange),
@@ -150,9 +195,9 @@ impl Conn {
                 r.map(|_| ())
             }
             Conn::Jmap(c) => jmap::append(c, jstate, folder, raw, &jmap_keywords(flags)).map(|_| ()),
-            // Exchange: EWS takes it as received (not a draft); Graph only makes drafts of what
-            // it's given whole.
-            Conn::Ews(c) => c.create_received(raw, jstate.mailbox(folder)?).map(|_| ()),
+            // Exchange: EWS takes it marked read and a draft as it was; Graph only makes drafts of
+            // what it's given whole.
+            Conn::Ews(c) => c.create_marked(raw, jstate.mailbox(folder)?, flags.seen, flags.draft).map(|_| ()),
             Conn::Graph(c) => crate::graph::append(c, jstate, folder, raw).map(|_| ()),
             Conn::Pop => crate::pop::file_locally(store, account, folder, raw, Flags { deleted: false, ..flags.clone() }, now()).map(|_| ()),
         }
@@ -311,6 +356,8 @@ pub fn apply_remote_with<S: std::io::Read + std::io::Write>(c: &mut Client<S>, o
         Op::SetKeyword { .. } | Op::SetFollowUp { .. } | Op::SetReminder { .. } => Ok(()),
         Op::Move { keys, to } => by_folder(c, keys, |c, folder, set| if folder == to { Ok(()) } else { c.uid_move(set, to) }),
         Op::Expunge { keys } => expunge_keys(c, keys, trash),
+        // Made with the message's source and its new key learnt: [`Conn::set_subject`].
+        Op::SetSubject { .. } => Err(NetError::Bad("a subject is changed with its source (set_subject)".into())),
         Op::CreateFolder { path } => c.create(path),
         Op::RenameFolder { from, to } => c.rename(from, to),
         Op::DeleteFolder { path } => c.delete(path),

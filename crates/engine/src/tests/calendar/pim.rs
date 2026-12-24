@@ -8,6 +8,7 @@ mod deleting;
 mod huge_times;
 mod moving;
 mod people;
+mod printing;
 mod server_cards;
 
 #[test]
@@ -160,6 +161,7 @@ fn own_events_invite_and_cancel_guests() {
         name: "Zoe Park".into(),
         partstat: "ACCEPTED".into(),
         rsvp: false,
+        ..Default::default()
     }];
     let ics = mailcraft_model::ical::write(&[reply], Some("REPLY"), NOW).into_bytes();
     let raw = calendar_mail(("Zoe Park", "zoe@studio.example"), "Accepted: Trailer review", "text/calendar; method=REPLY", ics, "<r1@x>");
@@ -213,7 +215,7 @@ fn dav_results_merge_without_losing_local_changes() {
     let p = s.pim.get(&id).unwrap();
     assert_eq!(p.calendars.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Work"], "the empty calendar on this computer gives way");
     assert_eq!(p.events.len(), 2);
-    assert!(s.agenda(NOW, NOW + 86_400).iter().any(|i| i.summary == "Review" && i.color == 2));
+    assert!(s.agenda(NOW, NOW + 86_400).iter().any(|i| i.summary == "Review" && i.color == crate::CalColor::Palette(1)));
 
     // An edit here goes to the server; the server meanwhile dropped "Lunch".
     s.take_jobs();
@@ -655,4 +657,44 @@ fn update_folder_outside_mail_reads_the_calendars_again() {
     s.take_jobs();
     s.run("folder.sync", &json!({})).unwrap();
     assert!(!s.take_jobs().iter().any(|j| matches!(j, Job::SyncDav { .. })), "in Mail, the folder");
+}
+
+/// Issue #235: one occurrence of a meeting called off says which, in its subject and words: they
+/// read as if the whole series were cancelled. The whole one says as before.
+#[test]
+fn an_occurrence_called_off_says_which() {
+    let mut s = sample_session("meetings-occurrence-off");
+    let uid = s
+        .run("event.create", &json!({"summary": "Stand-up", "start": "2026-10-21T09:00", "repeat": "weekly", "attendees": "zoe@studio.example"}))
+        .unwrap()["uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let second = s.find_event(&uid).unwrap().1.event.start + 7 * 86_400;
+    s.run("event.delete", &json!({"uid": uid, "occurrence": second})).unwrap();
+    let when = mailcraft_model::dates::full_time(second, &s.clock);
+    let (method, raw) = sent_calendar(&s, "Sent", &format!("Cancelled: Stand-up ({when})"));
+    assert_eq!(method, "CANCEL");
+    assert!(raw.contains("RECURRENCE-ID") && raw.contains(&format!("Stand-up on {when} has been cancelled.")), "{raw}");
+}
+
+/// A sync that took the homes as saved keeps the time of the last look, so what wasn't found
+/// is looked for again a day after that look; one that looked moves it.
+#[test]
+fn the_last_look_moves_only_when_a_sync_looked() {
+    let mut s = Session::blank();
+    let id = s.run("account.add", &json!({"email": "zoe@example.org", "password": "pw"})).unwrap()["account"].as_str().unwrap().to_string();
+    s.take_jobs();
+    s.pim_mut(&id).dav_checked = Some(NOW - 3_600);
+    use mailcraft_model::pim::DavSync;
+    let kept = DavSync { checked: NOW, homes_kept: true, ..Default::default() };
+    s.apply(Event::DavSynced { account: id.clone(), sync: Box::new(kept) });
+    assert_eq!(s.pim[&id].dav_checked, Some(NOW - 3_600));
+    let looked = DavSync { checked: NOW, ..Default::default() };
+    s.apply(Event::DavSynced { account: id.clone(), sync: Box::new(looked) });
+    assert_eq!(s.pim[&id].dav_checked, Some(NOW));
+    // Never looked before: the first sync's time, whatever it says.
+    s.pim_mut(&id).dav_checked = None;
+    s.apply(Event::DavSynced { account: id.clone(), sync: Box::new(DavSync { checked: NOW, homes_kept: true, ..Default::default() }) });
+    assert_eq!(s.pim[&id].dav_checked, Some(NOW));
 }

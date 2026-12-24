@@ -9,7 +9,7 @@ use crate::{FolderRole, Summary, keyword_for};
 pub mod keywords;
 pub mod server_rules;
 
-pub use server_rules::{ServerRule, ServerRuleOp, ServerRules};
+pub use server_rules::{NO_SERVER_RULES, ServerRule, ServerRuleOp, ServerRules};
 
 /// A category: a name and colour shown on messages, stored on the server as a keyword so other
 /// clients (and other computers) see it too.
@@ -51,6 +51,8 @@ pub enum Condition {
     HasAttachment,
     /// Newsletters, lists, automatic mail.
     Bulk,
+    /// The mailing list it came through (`List-Id`: its id, or its name, issue #288).
+    ListId(String),
 }
 
 impl Condition {
@@ -64,6 +66,7 @@ impl Condition {
             Condition::AnyText(t) => has(&m.subject, t) || has(&addr(&m.from), t) || m.to.iter().chain(&m.cc).any(|a| has(&addr(a), t)),
             Condition::HasAttachment => m.has_attachments,
             Condition::Bulk => m.bulk,
+            Condition::ListId(t) => has(&m.list_id, t),
         }
     }
 }
@@ -74,6 +77,12 @@ impl Condition {
 pub enum RuleAction {
     /// Move to a folder (its path) of the same account.
     MoveTo(String),
+    /// Move to a folder (its path) of another account, as Outlook's rules can: a copy filed
+    /// there, then deleted where it came.
+    MoveToAccount {
+        account: String,
+        folder: String,
+    },
     /// Move to the folder with this role (Archive, Junk…).
     MoveToRole(FolderRole),
     MarkRead,
@@ -85,8 +94,8 @@ pub enum RuleAction {
     Delete,
 }
 
-/// An inbox rule, run on mail as it arrives in an Inbox (the client applies it, like Outlook's
-/// client-side rules).
+/// A rule, run on mail as it arrives in an Inbox, or (`sent`) on mail the user sends as its copy
+/// reaches Sent (the client applies it, like Outlook's client-side rules, issue #202).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
@@ -104,6 +113,9 @@ pub struct Rule {
     /// Don't run later rules on a message this one matched.
     #[serde(default)]
     pub stop: bool,
+    /// On mail the user sends (its copy in Sent), not mail arriving, as Outlook's rules can be.
+    #[serde(default)]
+    pub sent: bool,
 }
 
 fn yes() -> bool {
@@ -304,6 +316,7 @@ mod tests {
             match_all: true,
             actions: vec![RuleAction::MoveTo("News".into()), RuleAction::MarkRead],
             stop: true,
+            sent: false,
         };
         let flag = Rule {
             name: "Boss".into(),
@@ -321,6 +334,13 @@ mod tests {
         assert!(!Rule { enabled: false, ..news.clone() }.matches(&m("letters@x", "", true)));
         assert!(!Rule { account: Some("a2".into()), ..news }.matches(&m("letters@x", "", true)));
         assert!(Condition::To("me@".into()).matches(&m("a@b", "", false)));
+        // A list by its id or its name (issue #288); mail from no list isn't.
+        let listed = Summary { list_id: "Debian developers <debian-devel.lists.debian.org>".into(), ..m("x@y", "", true) };
+        assert!(Condition::ListId("debian-devel.lists".into()).matches(&listed));
+        assert!(Condition::ListId("DEBIAN DEVELOPERS".into()).matches(&listed));
+        assert!(!Condition::ListId("debian-user".into()).matches(&listed));
+        assert!(!Condition::ListId("debian".into()).matches(&m("x@y", "", true)));
+        assert!(!Condition::ListId(" ".into()).matches(&listed), "nothing to look for");
         assert!(!Condition::Subject("  ".into()).matches(&m("a@b", "anything", false)), "an empty test matches nothing");
         // Rules round-trip through JSON (rules.json, the CLI).
         let json = serde_json::to_string(&rules).unwrap();

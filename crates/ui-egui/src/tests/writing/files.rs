@@ -182,6 +182,15 @@ fn files_handed_to_send_start_a_message() {
     a.attach_handed(&[path(&photo)]);
     assert_ne!(a.session.compose.as_ref().map(|c| c.id), first);
     assert_eq!(attached(&a), ["photo one.jpg"]);
+    // Who it's to, its subject and its text, from Word or Excel (issue #409); with no files too.
+    let link = "mailto:zoe@studio.example?subject=Budget&body=Here%20it%20is.".to_string();
+    a.attach_handed(&[link.clone(), path(&report)]);
+    let c = a.session.compose.as_ref().unwrap();
+    assert_eq!((c.to.as_str(), c.subject.as_str(), c.attachments.len()), ("zoe@studio.example", "Budget", 1));
+    assert!(c.body.starts_with("Here it is."), "{}", c.body);
+    let written = c.id;
+    a.attach_handed(&[link]);
+    assert!(a.session.compose.as_ref().is_some_and(|c| c.id != written && c.attachments.is_empty()), "a message of its own");
     // A folder alone: no message.
     let now = a.session.compose.as_ref().map(|c| c.id);
     a.attach_handed(&[path(&dir)]);
@@ -336,7 +345,7 @@ fn message_files_dropped_on_the_window_go_into_the_folder_open() {
 
 /// Services that can print on two printers, as Windows does: what's printed is kept.
 #[derive(Default)]
-struct Printers(std::rc::Rc<std::cell::RefCell<Vec<(String, u16, String, usize)>>>);
+struct Printers(crate::tests::Shared<Vec<(String, u16, String, usize)>>);
 
 impl crate::Services for Printers {
     fn clock(&self) -> (i64, i32) {
@@ -553,4 +562,143 @@ fn a_mail_files_window_comes_to_the_front() {
     assert_eq!(focused(&mut a, 3), 0);
     a.open_handed(&eml.to_string_lossy());
     assert_eq!(focused(&mut a, 6), 1, "opened again: in front again");
+}
+
+/// A message dragged from the list onto the message being written (issue #270) is attached to
+/// it, whole, an `.eml`: here a reply written in the reading pane, its own message dragged onto
+/// it; the drag says it attaches. Let go anywhere else in the message's room, nothing is.
+#[test]
+fn a_message_dragged_onto_the_message_is_attached() {
+    let (mut a, _) = app("drag-attach");
+    a.session.prefs.reply_window = false;
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    let m = a.session.list.first().cloned().expect("a message");
+    a.run("list.open", json!({"key": m.key.to_id()}));
+    a.run("mail.reply", json!({}));
+    for _ in 0..3 {
+        frame(&ctx, &mut a, vec![]);
+    }
+    let size = crate::tests::windows::layout::SIZE.with(std::cell::Cell::get);
+    let row = drawn_text(&ctx, &mut a, size).into_iter().filter(|d| d.text == m.subject).min_by(|x, y| x.rect.left().total_cmp(&y.rect.left()));
+    let from = row.expect("its row in the list").rect.center();
+    let (_, area) = a.ui.compose_area.expect("the reply in the reading pane");
+    let to = area.center();
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    frame(&ctx, &mut a, vec![Event::PointerMoved(from)]);
+    frame(&ctx, &mut a, vec![press(from, true)]);
+    for k in 1..=4 {
+        frame(&ctx, &mut a, vec![Event::PointerMoved(from + (to - from) * (k as f32 / 4.0))]);
+    }
+    assert!(crate::reading::dragged::over_message(&ctx), "the drag says it attaches");
+    frame(&ctx, &mut a, vec![press(to, false)]);
+    frame(&ctx, &mut a, vec![]);
+    let c = a.session.compose.clone().expect("the reply");
+    assert_eq!(c.attachments.len(), 1, "{:?}", c.attachments.iter().map(|x| &x.name).collect::<Vec<_>>());
+    assert_eq!(c.attachments[0].mime, "message/rfc822");
+    assert!(!egui::DragAndDrop::has_any_payload(&ctx), "the drag is over");
+}
+
+/// A message dragged from the list out of the main window (issue #438): the drag's label isn't
+/// drawn by the main window there, where egui kept it at the window's edge (on two screens, at
+/// the edge of the first while the pointer went on to a message on the other); a message's window
+/// of its own under the pointer draws it, by the pointer, unless the main window is over it.
+#[test]
+fn a_drags_label_stays_by_the_pointer_out_of_the_main_window() {
+    let (mut a, _) = app("drag-label-out");
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    let m = a.session.list.first().cloned().expect("a message");
+    let size = crate::tests::windows::layout::SIZE.with(std::cell::Cell::get);
+    let row = drawn_text(&ctx, &mut a, size).into_iter().filter(|d| d.text == m.subject).min_by(|x, y| x.rect.left().total_cmp(&y.rect.left()));
+    let from = row.expect("its row in the list").rect.center();
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let label = |ctx: &egui::Context, a: &mut MailApp| drawn_text(ctx, a, size).into_iter().any(|d| d.text == "Move 1 message");
+    frame(&ctx, &mut a, vec![Event::PointerMoved(from)]);
+    frame(&ctx, &mut a, vec![press(from, true)]);
+    for k in 1..=3 {
+        frame(&ctx, &mut a, vec![Event::PointerMoved(from + egui::vec2(20.0 * k as f32, 0.0))]);
+    }
+    assert!(label(&ctx, &mut a), "in the window: by the pointer");
+    let out = egui::pos2(size.x + 300.0, from.y);
+    frame(&ctx, &mut a, vec![Event::PointerMoved(out)]);
+    assert!(!label(&ctx, &mut a), "out of the window: not at its edge");
+    frame(&ctx, &mut a, vec![press(out, false)]);
+
+    // In pixels on the screen: a message's window at (1000, 100), 400 by 300, the main window at
+    // (0, 0); the message's window on a screen at 100 % or 150 %.
+    let mine = egui::Rect::from_min_size(egui::pos2(1000.0, 100.0), egui::vec2(400.0, 300.0));
+    let main = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0)));
+    let place = crate::reading::dragged::label_place;
+    assert_eq!(place(egui::pos2(1250.0, 160.0), main, mine, 1.0), Some(egui::pos2(250.0, 60.0)), "by the pointer, in that window");
+    assert_eq!(place(egui::pos2(1250.0, 160.0), main, mine, 1.5), Some(egui::pos2(250.0 / 1.5, 40.0)), "in its own points");
+    assert_eq!(place(egui::pos2(1100.0, 160.0), main, mine, 1.0), None, "the main window is over it there");
+    assert_eq!(place(egui::pos2(1500.0, 160.0), main, mine, 1.0), None, "out of it");
+    assert_eq!(place(egui::pos2(1100.0, 160.0), None, mine, 1.0), Some(egui::pos2(100.0, 60.0)));
+}
+
+/// Services that remember the files handed to their app.
+struct Opened(crate::tests::Shared<Vec<PathBuf>>);
+
+impl crate::Services for Opened {
+    stub_services!(clock, pick_files, save_path);
+    fn open_path(&mut self, path: &Path) -> Result<(), String> {
+        self.0.borrow_mut().push(path.to_path_buf());
+        Ok(())
+    }
+}
+
+/// A file of the message being written opens as one in a message read does: a double-click on
+/// it, or Open in its right-click menu. Both the file a forward carries over and one attached.
+/// (A click on one did nothing: only its × took a click.)
+#[test]
+fn a_file_of_the_message_written_opens() {
+    let (mut a, _) = app("compose-file-opens");
+    let opened = crate::tests::Shared::new(Vec::new());
+    a.services = Box::new(Opened(opened.clone()));
+    a.session.prefs.reply_window = false;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    frame(&ctx, &mut a, vec![]);
+    let k = a.session.list.iter().find(|m| m.subject == "Character turnarounds").map(|m| m.key.clone()).expect("the sample's");
+    a.run("list.open", json!({"key": k.to_id()}));
+    a.run("mail.forward", json!({}));
+    a.run("compose.attach", json!({"name": "plan.txt", "data": b"The plan".to_vec()}));
+    for _ in 0..3 {
+        frame(&ctx, &mut a, vec![]);
+    }
+    let files = a.session.compose.as_ref().expect("the forward").attachments.clone();
+    assert_eq!(files.len(), 2, "the forward's file and the one attached");
+    let size = crate::tests::windows::layout::SIZE.with(std::cell::Cell::get);
+    let chip = |ctx: &egui::Context, a: &mut MailApp, name: &str| {
+        drawn_text(ctx, a, size).into_iter().find(|d| d.text.starts_with(&format!("{name} ("))).map(|d| d.rect.center()).expect("its chip")
+    };
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for f in &files {
+        // Past the double-click time of the clicks before.
+        for _ in 0..30 {
+            frame(&ctx, &mut a, vec![]);
+        }
+        let at = chip(&ctx, &mut a, &f.name);
+        let before = opened.borrow().len();
+        frame(&ctx, &mut a, vec![Event::PointerMoved(at)]);
+        for _ in 0..2 {
+            frame(&ctx, &mut a, vec![press(at, true)]);
+            frame(&ctx, &mut a, vec![press(at, false)]);
+        }
+        frame(&ctx, &mut a, vec![]);
+        let now = opened.borrow().clone();
+        assert_eq!(now.len(), before + 1, "{}: opened once on a double-click", f.name);
+        let path = now.last().unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), f.data, "{}: as it's attached", f.name);
+    }
+    // Open in its right-click menu.
+    let at = chip(&ctx, &mut a, "plan.txt");
+    click_at(&ctx, &mut a, at, egui::PointerButton::Secondary, Modifiers::NONE);
+    frame(&ctx, &mut a, vec![]);
+    let before = opened.borrow().len();
+    click_named(&ctx, &mut a, "Open");
+    frame(&ctx, &mut a, vec![]);
+    assert_eq!(opened.borrow().len(), before + 1, "opened from its menu");
+    assert_eq!(a.session.compose.as_ref().unwrap().attachments.len(), 2, "and still attached");
 }

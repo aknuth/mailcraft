@@ -479,7 +479,9 @@ impl Store {
 
     /// Apply a change to the cached folders at once (optimistic update). Returns the folders that
     /// changed. Moves only remove from the source: the destination learns the new UID at its
-    /// next sync.
+    /// next sync (or, kept only here, has it filed already). A source taken out of its folder,
+    /// moved or deleted for good, goes with it: a moved one stayed in the data file for good,
+    /// in no folder (2,453 moved to Deleted Items and emptied kept their 2 GB).
     pub fn apply_op(&self, account: &str, op: &Op) -> Result<Vec<String>> {
         if op.is_folder_op() {
             return self.apply_folder_op(account, op);
@@ -568,13 +570,25 @@ impl Store {
                         continue;
                     }
                     // A set: every message of a folder may change at once (looked up in a list, that was quadratic).
-                    let uids: HashSet<u32> = keys.iter().filter(|k| in_folder(k)).map(|k| k.uid).collect();
+                    sources_gone = keys.iter().filter(|k| in_folder(k)).collect();
+                    let uids: HashSet<u32> = sources_gone.iter().map(|k| k.uid).collect();
                     st.messages.retain(|m| !uids.contains(&m.key.uid));
                 }
                 Op::Expunge { keys } => {
                     sources_gone = keys.iter().filter(|k| in_folder(k)).collect();
                     let uids: HashSet<u32> = sources_gone.iter().map(|k| k.uid).collect();
                     st.messages.retain(|m| !uids.contains(&m.key.uid));
+                }
+                // The list's subject; its source here is rewritten by who has the message format
+                // ([`Store::rewrite_body`]).
+                Op::SetSubject { key, subject, .. } => {
+                    if in_folder(key)
+                        && let Some(m) = st.messages.iter_mut().find(|m| m.key.uid == key.uid && m.subject != *subject)
+                    {
+                        SharedSummary::make_mut(m).subject = subject.clone();
+                    } else {
+                        continue;
+                    }
                 }
                 Op::CreateFolder { .. } | Op::RenameFolder { .. } | Op::DeleteFolder { .. } | Op::EmptyFolder { .. } | Op::MarkFolderRead { .. } => {}
             }
@@ -583,9 +597,8 @@ impl Store {
                 None => self.save_folder(account, folder, &st)?,
             }
             // Once the list no longer has them: one that can't be saved keeps their sources.
-            for k in sources_gone {
-                self.remove_body(k);
-            }
+            let gone: Vec<MessageKey> = sources_gone.into_iter().cloned().collect();
+            self.remove_bodies(account, &gone);
         }
         Ok(folders)
     }
@@ -597,6 +610,7 @@ impl Store {
         let mut list = self.read_folders(account)?;
         let delimiter = list.iter().find_map(|f| f.delimiter);
         let changed = match op {
+            Op::SetSubject { .. } => return Ok(Vec::new()),
             Op::CreateFolder { path } => {
                 if !list.iter().any(|f| &f.path == path) {
                     // Made in another mailbox (a shared one), it's in that mailbox too.

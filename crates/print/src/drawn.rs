@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use super::{MARGIN, MAX_PAGES, PAGE_H, Placed, add, compress};
+use super::{MARGIN, MAX_PAGES, Placed, add, compress};
 
 /// A body drawn as pictures, in place of the text.
 pub struct Drawn<'a> {
@@ -65,9 +65,16 @@ pub(crate) fn rgb_on_white(w: u32, rows: u32, rgba: &[u8]) -> Vec<u8> {
 }
 
 /// The drawn body placed from `y` down, a page's room at a time (each strip painted then, and
-/// ended between lines where it can be), above `bottom`; `true` when it didn't all fit in
+/// ended between lines where it can be), above `bottom`, a new page from `page_top`; `true` when it didn't all fit in
 /// [`MAX_PAGES`].
-pub(crate) fn place(d: Drawn<'_>, width: f32, bottom: f32, pages: &mut Vec<Vec<Placed>>, strips: &mut Vec<Vec<Strip>>, y: &mut f32) -> bool {
+pub(crate) fn place(
+    d: Drawn<'_>,
+    width: f32,
+    (page_top, bottom): (f32, f32),
+    pages: &mut Vec<Vec<Placed>>,
+    strips: &mut Vec<Vec<Strip>>,
+    y: &mut f32,
+) -> bool {
     if !(d.width.is_finite() && d.height.is_finite()) || d.width < 1.0 || d.height <= 0.0 {
         return false;
     }
@@ -81,7 +88,7 @@ pub(crate) fn place(d: Drawn<'_>, width: f32, bottom: f32, pages: &mut Vec<Vec<P
                 return true;
             }
             pages.push(Vec::new());
-            *y = PAGE_H - MARGIN;
+            *y = page_top;
             continue;
         }
         let want = (room / k).min(d.height - top);

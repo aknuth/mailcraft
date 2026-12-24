@@ -2,7 +2,8 @@
 //! its homes, one calendar and one address book, PROPFIND, multiget REPORTs, conditional PUT
 //! and DELETE, Basic authentication. As SOGo: one uid per collection (a second is refused,
 //! 409), items the user may not change (403), and a calendar-query by uid; and, when asked, a new
-//! item stored over one of the same name (SOGo doesn't heed `If-None-Match`).
+//! item stored over one of the same name (SOGo doesn't heed `If-None-Match`). When it schedules,
+//! its inbox keeps a work time (`calendar-availability`), as Nextcloud's and Stalwart's do.
 
 use std::collections::BTreeMap;
 use std::net::TcpListener;
@@ -14,6 +15,14 @@ pub const USER: &str = "me@studio.example";
 pub const PASSWORD: &str = "pw";
 pub const CAL: &str = "/dav/cal/work/";
 pub const BOOK: &str = "/dav/card/main/";
+/// The user's scheduling outbox, when the server schedules (RFC 6638).
+pub const OUTBOX: &str = "/dav/outbox/";
+/// Its scheduling inbox, which names [`CAL`] the user's default calendar (RFC 6638 §9.2).
+pub const INBOX: &str = "/dav/inbox/";
+/// A list of tasks alone (`VTODO`), as Nextcloud's Tasks makes, when the server has one.
+pub const TASKS: &str = "/dav/cal/tasks/";
+/// A second calendar of events, when the server has one ([`Data::home`]).
+pub const HOME: &str = "/dav/cal/home/";
 
 #[derive(Default)]
 pub struct Data {
@@ -26,11 +35,16 @@ pub struct Data {
     /// Store a new item over one of the same name, though asked not to (`If-None-Match: *`),
     /// as SOGo does.
     pub overwrites: bool,
+    /// Finds nothing by uid (a calendar-query by uid answers no items), as a server that searches
+    /// by time alone.
+    pub no_uid_search: bool,
     /// Says it schedules meetings itself (`calendar-auto-schedule`, RFC 6638).
     pub schedules: bool,
     /// Takes Digest sign-in only (RFC 7616, MD5 with `qop=auth`), as Baïkal does by default: its
     /// nonce, which the test may change to make the one answered stale.
     pub digest: Option<String>,
+    /// Addresses a PROPFIND or PROPPATCH is sent on from (301), and where to.
+    pub moved: BTreeMap<String, String>,
     /// Requests refused for their sign-in.
     pub refused: usize,
     /// Requests that came with a sign-in, right or wrong.
@@ -38,6 +52,53 @@ pub struct Data {
     /// Collections the user may not read (403 to reading them), as a calendar shared for free /
     /// busy only.
     pub unreadable: Vec<String>,
+    /// People whose free/busy time the scheduling outbox gives (when it `schedules`): address →
+    /// their `FREEBUSY` lines. Anyone else is an unknown calendar user.
+    pub free_busy: BTreeMap<String, String>,
+    /// The free/busy queries POSTed to the outbox: their `Originator` and `Recipient` headers and
+    /// their body.
+    pub queries: Vec<(String, String, String)>,
+    /// The calendar says it takes to-dos as well as events (`VEVENT`, `VTODO`), as SOGo's and
+    /// Radicale's do; else it says nothing of what it takes.
+    pub cal_tasks: bool,
+    /// A list of tasks alone ([`TASKS`]), as Nextcloud's; `Some(true)`: one the user may only
+    /// read.
+    pub task_list: Option<bool>,
+    /// Require a Bearer token (Google Calendar over CalDAV): the token expected.
+    pub bearer: Option<String>,
+    /// Refuse the right Bearer token with 403 for a permission it lacks (`insufficient_scope`), as
+    /// Google does a token from a sign-in that didn't grant calendars.
+    pub bearer_forbidden: bool,
+    /// Refuse it so for the address books alone, as Google does a sign-in that granted the
+    /// calendars and not the contacts.
+    pub bearer_lacks_contacts: bool,
+    /// Or for everything but the address books: a sign-in that granted the contacts alone.
+    pub bearer_lacks_calendars: bool,
+    /// Refuse the right token outright (401) for the address books: not a permission it lacks.
+    pub contacts_reject_token: bool,
+    /// A second calendar of events, "Home" ([`HOME`]), listed after the first.
+    pub home: bool,
+    /// Refuse to move items (`MOVE` answers 405), as a server that moves nothing.
+    pub no_moves: bool,
+    /// Calendars' colours, as the server says them (`calendar-color`, issue #337), by href.
+    pub colors: BTreeMap<String, String>,
+    /// The work time its scheduling inbox keeps (`calendar-availability`, RFC 7953), as set.
+    pub availability: Option<String>,
+    /// Refuse to keep one, with this status (403 to setting it, as SOGo does; a 500 that
+    /// passes).
+    pub refuses_availability: Option<&'static str>,
+    /// Name this (an absolute href, another server's) as the user's inbox.
+    pub inbox_elsewhere: Option<String>,
+    /// Name this (an absolute href, another server's) as the user's scheduling outbox.
+    pub outbox_elsewhere: Option<String>,
+    /// Name the items a calendar-query or multiget finds on this origin (another server's).
+    pub items_elsewhere: Option<String>,
+    /// Name the user's principal on this origin (another server's).
+    pub principal_elsewhere: Option<String>,
+    /// Name the calendar or address book in a home on this origin (another server's).
+    pub collections_elsewhere: Option<String>,
+    /// Send the well-known addresses on to this one (another server's `/dav/`).
+    pub well_known_to: Option<String>,
 }
 
 /// Whether an `Authorization` value answers the fake's Digest challenge for this request.
@@ -98,7 +159,8 @@ pub fn serve() -> Server {
     std::thread::spawn(move || {
         for conn in l.incoming() {
             let Ok(mut s) = conn else { continue };
-            let Some(r) = serving::read_request(&s, &auth) else { continue };
+            let bearer = shared.lock().unwrap().bearer.clone();
+            let Some(r) = serving::read_request(&s, &auth, bearer.as_deref()) else { continue };
             let (status, mut headers, body) = shared.lock().unwrap().answer(&r);
             headers.push(("Connection", "close".into()));
             super::http::respond(&mut s, status, &headers, body.as_bytes());
@@ -120,7 +182,13 @@ pub(crate) fn looked_for_today(store: &mailcraft_store::Store, account: &str) {
 mod serving;
 
 #[cfg(test)]
+mod moving;
+
+#[cfg(test)]
 mod scheduling;
+
+#[cfg(test)]
+mod tasks;
 
 #[cfg(test)]
 mod tests;

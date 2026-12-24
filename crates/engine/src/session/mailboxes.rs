@@ -9,12 +9,15 @@ mod folder_order;
 mod folding;
 mod nav;
 mod patch;
+mod row_buttons;
 mod rows;
 mod sent_aside;
 pub(crate) use across::Transfer;
 pub(crate) use echo::{Echo, Echoes};
+pub(crate) use folding::FolderFolds;
 pub(crate) use nav::{ListNav, NO_ROW, folder_hash, key_hash, key_hash_in};
-pub use rows::{ARRANGE_HEADINGS, Arrange, Row, arrange_list};
+pub use row_buttons::{ROW_ACTIONS_MAX, RowAction};
+pub use rows::{ARRANGE_HEADINGS, Arrange, PINNED_HEADING, Row, arrange_list};
 pub(crate) use sent_aside::SentIndex;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +78,22 @@ impl ListFilter {
 impl Session {
     pub fn account(&self, id: &str) -> Option<&AccountState> {
         self.accounts.iter().find(|a| a.config.id == id)
+    }
+
+    /// How account `id` is named over its calendars and address books: its address, and a
+    /// calendar-only account's server too while another account has that address (issue #366:
+    /// an Apple ID that is a mail account's address), so the two aren't named the same.
+    pub fn account_heading(&self, id: &str) -> String {
+        let Some(a) = self.account(id) else { return String::new() };
+        let email = &a.config.email;
+        let shared = self.accounts.iter().any(|o| o.config.id != id && o.config.email.trim().eq_ignore_ascii_case(email.trim()));
+        let dav = a.config.dav.as_ref().filter(|_| shared && a.config.is_calendar_only());
+        let url = dav.map(|d| if d.caldav.trim().is_empty() { d.carddav.trim() } else { d.caldav.trim() }).unwrap_or_default();
+        let rest = url.split_once("://").map_or(url, |(_, r)| r);
+        match rest.split(['/', '?', '#', ':']).next().filter(|h| !h.is_empty()) {
+            Some(host) => format!("{email} · {host}"),
+            None => email.clone(),
+        }
     }
 
     /// A copy of account `id`'s settings, to change and give to [`Session::update_account`] (or
@@ -210,15 +229,16 @@ impl Session {
     }
 
     /// Keep the cached lists under `cache_limit` summaries: the least recently used folders
-    /// go first (read again when wanted), never the ones on screen, those a search reads, nor
-    /// `keep`. Looking through a big mailbox (the address book, a search of everything) no
+    /// go first (read again when wanted), never the ones on screen, those of messages in windows
+    /// of their own, those a search reads, nor `keep`. Looking through a big mailbox (the address book, a search of everything) no
     /// longer leaves all of it in memory.
     pub(super) fn trim_cache(&mut self, keep: &(String, String)) {
         let mut total: usize = self.cache.values().map(|st| st.messages.len()).sum();
         if total <= self.cache_limit {
             return;
         }
-        let shown = self.view_folders();
+        let mut shown = self.view_folders();
+        shown.extend(self.windows.iter().map(|w| (w.key.account.clone(), w.key.folder.clone())));
         let mut i = 0;
         while total > self.cache_limit && i < self.cache_order.len() {
             let k = self.cache_order.get(i).cloned().unwrap_or_default();
@@ -255,6 +275,8 @@ impl Session {
         }
         self.reload_folder(account, folder);
         self.note_new_mail(account, folder);
+        self.invitations_downloaded(account, folder);
+        self.follow_up_folder_changed(account, folder);
         self.want_index(account, Some(folder));
         let visible = self.search.is_some() || self.view_folders().iter().any(|(a, f)| a == account && f == folder);
         if visible {
@@ -273,10 +295,11 @@ impl Session {
     }
 
     /// Remember what an Inbox holds; unread mail above the last high-water mark is new. The first
-    /// look at a folder only sets the mark, so a first sync doesn't announce the backlog.
+    /// look at a folder only sets the mark, so a first sync doesn't announce the backlog. Mail
+    /// new in Sent is mail the user sent: the rules for it run (issue #202).
     pub(super) fn note_new_mail(&mut self, account: &str, folder: &str) {
         let role = self.folder(account, folder).map(|f| f.role);
-        if !matches!(role, Some(FolderRole::Inbox | FolderRole::Junk)) {
+        if !matches!(role, Some(FolderRole::Inbox | FolderRole::Junk | FolderRole::Sent)) {
             return;
         }
         let st = self.folder_state(account, folder);
@@ -304,8 +327,11 @@ impl Session {
         };
         self.seen_uid.insert(k, (validity, max));
         // What the user put here didn't arrive: no rules, nothing announced.
-        let arrived: Vec<Summary> =
-            arrived.into_iter().filter(|m| !self.moved_in.remove(&(account.to_string(), folder.to_string(), m.message_id.clone()))).collect();
+        let arrived: Vec<Summary> = arrived.into_iter().filter(|m| !self.moved_in.put_here(account, folder, m)).collect();
+        // Sent: only its rules, nothing announced.
+        if role == Some(FolderRole::Sent) {
+            return self.sent_arrived(account, folder, arrived);
+        }
         // Junk from safe senders goes back to the Inbox (and is seen arriving there).
         if role == Some(FolderRole::Junk) {
             self.rescue_arrived(&arrived);
@@ -364,16 +390,29 @@ impl Session {
     /// contacts, then the organisation directory's (issue #9), asked once the search is three
     /// letters long.
     pub fn suggest_contacts(&mut self, query: &str, limit: usize) -> Vec<Contact> {
+        let out = self.suggest_contacts_here(query, limit, false);
+        if out.len() >= limit {
+            return out;
+        }
+        self.look_up_directory(query, false);
+        self.with_directory(out, query, limit)
+    }
+
+    /// [`Session::suggest_contacts`] with nothing asked of a directory's server (AI agents'
+    /// reads ask nothing of one); with `directory`, what the directories answered before too.
+    pub(crate) fn suggest_contacts_here(&mut self, query: &str, limit: usize, directory: bool) -> Vec<Contact> {
         self.ensure_contacts();
-        let mut out = self.contacts.as_ref().map(|b| b.suggest(query, limit, self.clock.now)).unwrap_or_default();
-        if out.len() < limit {
-            self.look_up_directory(query, false);
-            for a in self.directory_people(query) {
-                if let Some(c) = out.iter_mut().find(|c| c.address.email.eq_ignore_ascii_case(&a.email)) {
-                    fill_name(&mut c.address, &a);
-                } else if out.len() < limit {
-                    out.push(Contact { address: a, sent: 0, received: 0, last: 0 });
-                }
+        let out = self.contacts.as_ref().map(|b| b.suggest(query, limit, self.clock.now)).unwrap_or_default();
+        if directory && out.len() < limit { self.with_directory(out, query, limit) } else { out }
+    }
+
+    /// `out` with the directories' people for `query` after them, up to `limit`.
+    fn with_directory(&self, mut out: Vec<Contact>, query: &str, limit: usize) -> Vec<Contact> {
+        for a in self.directory_people(query) {
+            if let Some(c) = out.iter_mut().find(|c| c.address.email.eq_ignore_ascii_case(&a.email)) {
+                fill_name(&mut c.address, &a);
+            } else if out.len() < limit {
+                out.push(Contact { address: a, sent: 0, received: 0, last: 0 });
             }
         }
         out
@@ -468,12 +507,35 @@ impl Session {
         if self.contacts.is_none() {
             let mine: Vec<String> =
                 self.accounts.iter().flat_map(|a| a.config.addresses().chain([a.config.username.as_str()])).map(str::to_string).collect();
-            let folders: Vec<(String, String)> =
-                self.accounts.iter().flat_map(|a| a.folders.iter().filter(|f| f.selectable).map(|f| (a.config.id.clone(), f.path.clone()))).collect();
+            // Not what's never been sent: Drafts (found in review, GHSA-j6hp-9m89-5m2c: a draft's
+            // lookalike recipient became someone the user writes to); a draft elsewhere is left
+            // out by its flag ([`ContactBook::add`]). The Outbox, kept apart, isn't among these.
+            let unsent = |f: &mailcraft_model::Folder| f.role == FolderRole::Drafts;
+            let folders: Vec<(String, String)> = self
+                .accounts
+                .iter()
+                .flat_map(|a| a.folders.iter().filter(|f| f.selectable && !unsent(f)).map(|f| (a.config.id.clone(), f.path.clone())))
+                .collect();
             let mut book = ContactBook::new();
             for (a, f) in folders {
                 for m in &self.folder_state(&a, &f).messages {
                     book.add(m, &mine);
+                }
+            }
+            // The guests of the meetings in the user's own calendars (issue #253), each meeting
+            // once, when it is (or now, for one to come); the first hundred of a meeting (one
+            // placed from a stranger's invitation can name hundreds).
+            let now = self.clock.now;
+            for p in self.pim.values() {
+                let theirs = p.theirs();
+                let mut seen = std::collections::HashSet::new();
+                for e in p.events.iter().filter(|e| !theirs.contains(&e.calendar) && !e.event.attendees.is_empty() && e.event.status != "CANCELLED") {
+                    if seen.insert(e.event.uid.as_str()) {
+                        let organizer = e.event.organizer.as_ref().map(|o| EmailAddress::new(o.name.clone(), o.email.clone()));
+                        let guests: Vec<EmailAddress> =
+                            e.event.attendees.iter().take(100).map(|a| EmailAddress::new(a.name.clone(), a.email.clone())).collect();
+                        book.add_meeting(organizer.as_ref(), &guests, e.event.start.min(now), &mine);
+                    }
                 }
             }
             // People saved in an address book come first.
@@ -560,7 +622,7 @@ impl Session {
             v
         };
         let mut list = self.filtered(list);
-        arrange_list(&mut list, self.prefs.arrange, self.prefs.reverse_sort);
+        arrange_list(&mut list, self.prefs.arrange, self.prefs.reverse_sort, &self.prefs.categories);
         self.take_list(list);
     }
 
@@ -569,8 +631,10 @@ impl Session {
         let filter = self.filter;
         // The message being read stays where it was though it no longer passes (marked read
         // under Unread, say), as Outlook's: it goes once another is chosen (`show_message`).
-        let reading = self.reading.as_ref().map(|r| r.key.clone()).filter(|k| self.index_of(k).is_some());
-        list.retain(|m| self.filter_keeps(filter, m) || reading.as_ref() == Some(&m.key));
+        // So does one put aside while a command acts on another; that one doesn't stay for it
+        // (marked read in its own window, it stayed under Unread).
+        let reading: Vec<MessageKey> = self.read_in_pane().filter(|k| self.index_of(k).is_some()).cloned().collect();
+        list.retain(|m| self.filter_keeps(filter, m) || reading.contains(&m.key));
         if self.focus_split() {
             self.ensure_focus_book();
             let other = self.focus_other;
@@ -581,7 +645,7 @@ impl Session {
 
     /// Show `list`, as filtered and arranged: its conversations, its index and its rows built
     /// with it, and the selection kept where it's still in it.
-    pub(super) fn take_list(&mut self, list: Vec<SharedSummary>) {
+    pub(crate) fn take_list(&mut self, list: Vec<SharedSummary>) {
         self.take_list_with(list, Vec::new(), true);
     }
 
@@ -621,6 +685,11 @@ impl Session {
     /// The list (and its nav) changed: the selection, focus and message read kept where they're
     /// still in it.
     pub(super) fn list_taken(&mut self) {
+        // The message open replaced by its copy with a subject changed here, listed before the
+        // server's word that it was: followed there (as by that word), not closed.
+        if let Some((from, to)) = self.copy_listed() {
+            return self.replaced(from, to);
+        }
         // What's chosen stays where it's still in the list (looked up: a set of every key in a
         // list of tens of thousands cost more than its index).
         let mut selection = std::mem::take(&mut self.selection);

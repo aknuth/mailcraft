@@ -14,6 +14,17 @@ pub const SOURCE_HEADER: &str = "X-MailCraft-Source";
 /// again to be written, nor in what's sent: both are built anew from what the draft says.
 pub const COPY_HEADER: &str = "X-MailCraft-Copy";
 
+/// The header field a draft kept encrypted has, inside, when it was to nobody yet and its
+/// encryption follows its recipients ([`Draft::follows_recipients`]).
+const FOLLOWS_HEADER: &str = "X-MailCraft-Encryption";
+
+/// Whether `entity`, what was encrypted in a draft, says its encryption follows its recipients
+/// ([`Draft::follows_recipients`]). Never asked of the message around it, which its server has.
+pub fn follows_recipients(entity: &[u8]) -> bool {
+    let Some(m) = MessageParser::default().parse(entity) else { return false };
+    header_raw(m.root(), FOLLOWS_HEADER).is_some_and(|v| v.trim() == "follows-recipients")
+}
+
 /// What a saved message asks of its sending: its importance (high 1, low -1), whether it asks
 /// for a read receipt, and the message it answers or forwards ([`SOURCE_HEADER`]). For a draft
 /// opened to carry on writing it.
@@ -106,6 +117,10 @@ pub struct Draft {
     /// which gets its flag once it's sent ([`SOURCE_HEADER`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// In a draft's copy too: it's encrypted as it has no recipients yet, and its encryption
+    /// follows them once it does ([`follows_recipients`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_recipients: bool,
     /// Every part 7-bit (an attached message in base64 when it has 8-bit text), as a signed
     /// message must be to arrive byte for byte (RFC 8551 §3.1.2).
     #[serde(skip)]
@@ -163,6 +178,69 @@ pub fn with_date(raw: &[u8], date: i64) -> Vec<u8> {
     out
 }
 
+/// The most characters a subject given to [`with_subject`] keeps.
+pub const SUBJECT_MAX: usize = 2000;
+
+/// A subject as [`with_subject`] writes it: each control character (a line break, a tab) a
+/// space, trimmed, and cut at [`SUBJECT_MAX`] characters.
+pub fn clean_subject(subject: &str) -> String {
+    let one_line: String = subject.chars().map(|c| if c.is_control() { ' ' } else { c }).take(SUBJECT_MAX).collect();
+    one_line.trim().to_string()
+}
+
+/// A received message with its `Subject:` changed to `subject` ([`clean_subject`]; issue #392):
+/// the first `Subject:` field replaced and any others taken out, or one added at the header's end
+/// when it has none. Written as RFC 2047 encoded words when it isn't plain ASCII, folded, its
+/// lines ending as the header's first line does. The rest of the source stays byte for byte (the
+/// body, a signature over it).
+pub fn with_subject(raw: &[u8], subject: &str) -> Vec<u8> {
+    let head_len = header_end(raw).map_or(raw.len(), |blank| blank.start);
+    let head = raw.get(..head_len).unwrap_or_default();
+    // A header of bare LFs gets its new lines that way too.
+    let crlf = head.iter().position(|b| *b == b'\n').is_none_or(|i| i > 0 && head.get(i - 1) == Some(&b'\r'));
+    let eol: &[u8] = if crlf { b"\r\n" } else { b"\n" };
+    let mut field = b"Subject: ".to_vec();
+    let column = field.len();
+    mail_builder::headers::Header::write_header(&mail_builder::headers::text::Text::new(clean_subject(subject)), &mut field, column);
+    // Written with CRLF, ending in one: the header's own line ends, the last one left off.
+    let mut field: Vec<u8> = field.strip_suffix(b"\r\n").unwrap_or(&field).to_vec();
+    if !crlf {
+        field.retain(|b| *b != b'\r');
+    }
+    let spans = crate::header::field_spans(head, "Subject");
+    let mut out = raw.to_vec();
+    let Some(first) = spans.first().cloned() else {
+        // None: added at the header's end, after its last line (one without a line end given one).
+        let mut added = Vec::with_capacity(field.len() + 4);
+        if !head.is_empty() && !head.ends_with(b"\n") {
+            added.extend_from_slice(eol);
+        }
+        added.extend_from_slice(&field);
+        added.extend_from_slice(eol);
+        out.splice(head_len..head_len, added);
+        return out;
+    };
+    // The others taken out from the last, each with its line's end.
+    for span in spans.iter().skip(1).rev() {
+        let mut end = span.end;
+        for b in *b"\r\n" {
+            if head.get(end) == Some(&b) {
+                end += 1;
+            }
+        }
+        out.drain(span.start..end);
+    }
+    out.splice(first, field);
+    out
+}
+
+/// Whether two message sources are the same message, byte for byte but for their line ends (a
+/// server keeps CRLF where the source had bare LFs): how a copy put by an earlier try is told
+/// from another message alike (issue #392).
+pub fn same_source(a: &[u8], b: &[u8]) -> bool {
+    a.iter().filter(|c| **c != b'\r').eq(b.iter().filter(|c| **c != b'\r'))
+}
+
 /// Serialise a draft to RFC 5322 bytes. Bcc is written into a draft's copy only
 /// ([`Draft::keep_bcc`]); a message sent carries it in the SMTP envelope alone.
 pub fn build<'d>(d: &'d Draft, from: &EmailAddress, date: i64, message_id: &str) -> Result<Vec<u8>, String> {
@@ -180,6 +258,9 @@ pub fn build<'d>(d: &'d Draft, from: &EmailAddress, date: i64, message_id: &str)
     let source: String = d.source.chars().filter(|c| !c.is_control()).take(900).collect();
     if d.keep_bcc && !source.trim().is_empty() {
         b = b.header(SOURCE_HEADER, mail_builder::headers::text::Text::new(source));
+    }
+    if d.keep_bcc && d.follows_recipients {
+        b = b.header(FOLLOWS_HEADER, mail_builder::headers::raw::Raw::new("follows-recipients"));
     }
     if !d.reply_to.is_empty() {
         b = b.reply_to(b_list(&d.reply_to));

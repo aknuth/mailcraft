@@ -56,29 +56,29 @@ fn mail_from_another_address_is_signed_with_its_own_certificate() {
     s.run("mail.new", &json!({})).unwrap();
     s.run("compose.update", &json!({"from": "zoe@posteo.example", "to": "ana@posteo.example", "subject": "Hello"})).unwrap();
     assert!(s.compose.as_ref().unwrap().sign, "signed by itself now");
-    s.run("compose.send", &json!({})).unwrap();
+    let sent = s.run("compose.send", &json!({})).unwrap();
     let (signer, sign, _) = protect(&mut s);
     assert!(sign);
     assert_eq!(signer.as_deref(), Some(zoe.as_slice()), "the certificate that names the address it's from");
-    let id = s.compose.as_ref().map_or(0, |c| c.id);
     s.apply(Event::Protected {
         account: "sample".into(),
-        id,
+        id: sent["request"].as_u64().unwrap(),
         raw: Some(mailcraft_model::Private(b"From: zoe@posteo.example\r\n\r\nsigned\r\n".to_vec())),
         error: None,
     });
+    assert!(s.compose.is_none(), "it went");
     // From the account's own address: the one in use, as ever.
     s.run("mail.new", &json!({})).unwrap();
     s.run("compose.update", &json!({"to": "ana@posteo.example", "subject": "Own"})).unwrap();
-    s.run("compose.send", &json!({})).unwrap();
+    let sent = s.run("compose.send", &json!({})).unwrap();
     assert_eq!(protect(&mut s).0.as_deref(), Some(riley.as_slice()));
-    let id = s.compose.as_ref().map_or(0, |c| c.id);
     s.apply(Event::Protected {
         account: "sample".into(),
-        id,
+        id: sent["request"].as_u64().unwrap(),
         raw: Some(mailcraft_model::Private(b"From: riley@studio.example\r\n\r\nsigned\r\n".to_vec())),
         error: None,
     });
+    assert!(s.compose.is_none(), "it went");
 
     // Encrypted to one of the account's addresses: with that address's certificate. From an
     // address with none, only encrypted: the account's own does for the copy it keeps.
@@ -110,7 +110,7 @@ fn a_draft_kept_encrypted_is_still_sent_encrypted() {
         b"Content-Type: text/plain; charset=utf-8\r\n\r\nThe figures, as agreed.\r\n",
         std::slice::from_ref(&riley().chain[0]),
         smime::Cipher::Aes256Gcm,
-        &mut rand_core::OsRng,
+        &mut rand_core::UnwrapErr(getrandom::SysRng),
     )
     .unwrap();
     let outer = b"From: Riley <riley@studio.example>\r\nTo: ana@posteo.example\r\nSubject: Figures\r\nDate: Sat, 24 Oct 2026 09:00:00 +0000\r\nMessage-ID: <d1@studio.example>\r\n";
@@ -145,9 +145,11 @@ fn a_protected_message_in_the_outbox_opens_as_it_was_written() {
     let written = b"From: Riley <riley@studio.example>\r\nTo: ana@posteo.example\r\nSubject: Figures\r\nDate: Sat, 24 Oct 2026 09:00:00 +0000\r\n\
 Message-ID: <o1@studio.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe figures, as agreed.\r\n";
     let (outer, entity) = mailcraft_mime::smime::entity_of(written);
-    let signature = smime::sign(&entity, &riley(), LATER, &mut rand_core::OsRng).unwrap();
+    let signature = smime::sign(&entity, &riley(), LATER, &mut rand_core::UnwrapErr(getrandom::SysRng)).unwrap();
     let signed = mailcraft_mime::smime::signed_message(&outer, &entity, &signature, "=_o1");
-    let sealed = smime::encrypt(&entity, std::slice::from_ref(&riley().chain[0]), smime::Cipher::Aes256Gcm, &mut rand_core::OsRng).unwrap();
+    let sealed =
+        smime::encrypt(&entity, std::slice::from_ref(&riley().chain[0]), smime::Cipher::Aes256Gcm, &mut rand_core::UnwrapErr(getrandom::SysRng))
+            .unwrap();
     let encrypted = mailcraft_mime::smime::encrypted_message(&outer, &sealed, true);
     let later = s.clock.now + 3600;
     let item = |id: u64, not_before: i64| mailcraft_store::OutboxItem {
@@ -214,7 +216,7 @@ fn a_lesser_certificate_doesnt_replace_the_one_kept() {
 Message-ID: <k{n}@studio.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nNote.\r\n"
         );
         let (outer, entity) = mailcraft_mime::smime::entity_of(raw.as_bytes());
-        let signature = smime::sign(&entity, who, LATER, &mut rand_core::OsRng).unwrap();
+        let signature = smime::sign(&entity, who, LATER, &mut rand_core::UnwrapErr(getrandom::SysRng)).unwrap();
         mailcraft_mime::smime::signed_message(&outer, &entity, &signature, "=_k")
     };
     let kept = |s: &Session| s.smime_settings("sample").known.get("riley@studio.example").cloned().unwrap();
@@ -258,13 +260,18 @@ fn a_message_closed_while_it_was_signed_comes_back_when_that_fails() {
     let mut s = with_certificate("smime-closed");
     s.run("mail.new", &json!({})).unwrap();
     s.run("compose.update", &json!({"to": "ana@posteo.example", "subject": "Hello", "body": "Not to be lost"})).unwrap();
-    s.run("compose.send", &json!({})).unwrap();
-    let id = s.compose.as_ref().map(|c| c.id).unwrap();
+    let sent = s.run("compose.send", &json!({})).unwrap();
+    let [id, request] = ["protecting", "request"].map(|k| sent[k].as_u64().unwrap());
     assert!(s.compose.as_ref().unwrap().sending);
+    // As it was made, with nothing added (a reply): sent, it's something written all the same
+    // (found in GHSA-j6hp-9m89-5m2c's twenty-seventh review).
+    s.compose.as_mut().unwrap().mark_made();
     s.let_go_compose();
     assert!(s.compose.is_none());
-    s.apply(Event::Protected { account: "sample".into(), id, raw: None, error: Some("the card was taken out".into()) });
+    s.apply(Event::Protected { account: "sample".into(), id: request, raw: None, error: Some("the card was taken out".into()) });
     let c = s.compose.as_ref().expect("open again");
     assert!(c.body.contains("Not to be lost") && !c.sending);
     assert!(c.error.as_deref().is_some_and(|e| e.contains("the card was taken out")), "{:?}", c.error);
+    s.run("mail.new", &json!({})).unwrap();
+    assert!(s.composes.iter().any(|c| c.id == id), "and isn't let go for the next one");
 }

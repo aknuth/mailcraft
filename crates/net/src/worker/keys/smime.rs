@@ -80,7 +80,7 @@ impl Me {
     /// `f` done with the private key, wherever it is.
     fn with_key<T>(&self, f: impl FnOnce(&mut dyn smime::PrivateKey) -> std::result::Result<T, smime::Error>) -> std::result::Result<T, KeyError> {
         match &self.key {
-            MyKey::Software(key) => f(&mut smime::key::Software { key, rng: &mut rand_core::OsRng }).map_err(other),
+            MyKey::Software(key) => f(&mut smime::key::Software { key, rng: &mut rand_core::UnwrapErr(getrandom::SysRng) }).map_err(other),
             MyKey::Held { at, pin } => with_held(at, pin.as_ref().map(|p| p.0.as_str()), mailcraft_keys::pkcs11::PinFrom::Kept, f),
         }
     }
@@ -167,8 +167,8 @@ pub(crate) fn protect(
     gcm: bool,
     hide_subject: bool,
 ) -> std::result::Result<Vec<u8>, KeyError> {
-    use rand_core::RngCore as _;
-    let boundary = format!("=_mcs{:016x}", rand_core::OsRng.next_u64());
+    use rand_core::Rng as _;
+    let boundary = format!("=_mcs{:016x}", rand_core::UnwrapErr(getrandom::SysRng).next_u64());
     // The MIME layer's errors are text: a kept PIN refused is noted here, past it.
     let mut pin_refused = false;
     let mut sign_with = |entity: &[u8]| {
@@ -178,7 +178,8 @@ pub(crate) fn protect(
         })
     };
     let cipher = if gcm { smime::Cipher::Aes256Gcm } else { smime::Cipher::Aes256Cbc };
-    let mut encrypt_with = |entity: &[u8]| smime::encrypt(entity, encrypt_to, cipher, &mut rand_core::OsRng).map_err(|e| e.to_string());
+    let mut encrypt_with =
+        |entity: &[u8]| smime::encrypt(entity, encrypt_to, cipher, &mut rand_core::UnwrapErr(getrandom::SysRng)).map_err(|e| e.to_string());
     let signer: Option<mailcraft_mime::smime::Crypto<'_>> = if sign { Some(&mut sign_with) } else { None };
     let encrypter: Option<mailcraft_mime::smime::Crypto<'_>> = if encrypt_to.is_empty() { None } else { Some(&mut encrypt_with) };
     let done = mailcraft_mime::smime::protect(raw, signer, encrypter, gcm, hide_subject, &boundary);
@@ -195,21 +196,20 @@ fn identity(account: String, done: std::result::Result<kept::Has, String>) -> Ev
 
 impl Pool {
     /// A draft encrypted to the account's own certificate, at once (it may be the last thing
-    /// before MailCraft closes). Without the key it stays as it is, and the user is told.
-    pub(crate) fn seal(&self, account: &AccountConfig, raw: Vec<u8>) -> Vec<u8> {
+    /// before MailCraft closes). Without the key it's `None`: not saved, and said so as the
+    /// draft's save, or its keep (`keep`; [`unsealed`]), never filed as it is (it went to the
+    /// server in plain text).
+    pub(crate) fn seal(&self, account: &AccountConfig, raw: Vec<u8>, keep: bool) -> Option<Vec<u8>> {
         let sealed = kept(self.creds.as_ref(), account).map_err(KeyError::Other).and_then(|me| {
             let own = me.chain.first().cloned().ok_or_else(|| other("the certificate is missing"))?;
             protect(&raw, &me, false, &[own], true, false)
         });
         forget_wrong_pin(self.creds.as_ref(), account, None, &sealed);
         match sealed {
-            Ok(s) => s,
+            Ok(s) => Some(s),
             Err(e) => {
-                self.sink.emit(Event::Notice {
-                    account: account.id.clone(),
-                    message: format!("the draft couldn't be encrypted, so it's saved as it is: {e}"),
-                });
-                raw
+                self.sink.emit(unsealed(&account.id, &raw, &e.to_string(), keep));
+                None
             }
         }
     }
@@ -217,12 +217,16 @@ impl Pool {
     pub(crate) fn smime(&mut self, job: Job) {
         let (creds, sink) = (self.creds.clone(), self.sink.clone());
         let unstarted = Unstarted::of(&job);
+        let still = self.still(job.account());
         let spawned = crate::worker::routing::spawn("mail-smime", move || match job {
             Job::ImportIdentity { account, data, password } => {
-                let done = smime::read_p12(&data, &password.0)
-                    .map_err(|e| e.to_string())
-                    .and_then(|id| kept::take(creds.as_ref(), &account, &Me::from(id), now()));
-                sink.emit(identity(account.id, done));
+                let done = match smime::read_p12(&data, &password.0) {
+                    Ok(id) => kept::take(creds.as_ref(), &account, &Me::from(id), now(), &still),
+                    Err(e) => Some(Err(e.to_string())),
+                };
+                if let Some(done) = done {
+                    sink.emit(identity(account.id, done));
+                }
             }
             Job::ForgetIdentity { account } => kept::forget_current(creds.as_ref(), &account),
             Job::ForgetOlderIdentity { account, fingerprint } => kept::forget_older(creds.as_ref(), &account, &fingerprint),
@@ -255,7 +259,7 @@ impl Pool {
                 sink.emit(Event::HeldKeys { keys, error });
             }
             Job::UseHeldKey { account, at, cert, pin } => {
-                let done = serde_json::from_str::<KeyRef>(&at).map_err(|_| "the key can't be found again".to_string()).and_then(|at| {
+                let found = serde_json::from_str::<KeyRef>(&at).map_err(|_| "the key can't be found again".to_string()).and_then(|at| {
                     // The issuers Windows knows go with it, as a .p12's do, so readers can check it.
                     #[cfg(windows)]
                     let chain = [vec![cert], mailcraft_keys::windows::issuers(&at)].concat();
@@ -266,9 +270,15 @@ impl Pool {
                     let typed = pin.as_ref().map(|p| p.0.as_str());
                     with_held(&at, typed, mailcraft_keys::pkcs11::PinFrom::Typed, |k| smime::sign_with(b"MailCraft", &chain, k, now()))
                         .map_err(|e| e.to_string())?;
-                    kept::take(creds.as_ref(), &account, &Me { chain, key: MyKey::Held { at, pin } }, now())
+                    Ok(Me { chain, key: MyKey::Held { at, pin } })
                 });
-                sink.emit(identity(account.id, done));
+                let done = match found {
+                    Ok(me) => kept::take(creds.as_ref(), &account, &me, now(), &still),
+                    Err(e) => Some(Err(e)),
+                };
+                if let Some(done) = done {
+                    sink.emit(identity(account.id, done));
+                }
             }
             Job::CheckRevocation { chain } => {
                 let status = revocation(&chain, now(), &|r| crate::http::send_public(r).ok().filter(|a| a.ok()).map(|a| a.body));
@@ -432,7 +442,7 @@ MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer
                 "neither the subject nor the text shows"
             );
             let mailcraft_mime::smime::Protection::Encrypted(cms) = mailcraft_mime::smime::protection(&sent) else { panic!("{text}") };
-            let (entity, authenticated) = smime::decrypt(&cms, &riley, &mut rand_core::OsRng).unwrap();
+            let (entity, authenticated) = smime::decrypt(&cms, &riley, &mut rand_core::UnwrapErr(getrandom::SysRng)).unwrap();
             assert_eq!(authenticated, gcm);
             let inner = mailcraft_mime::smime::with_entity(&sent, &entity);
             let mailcraft_mime::smime::Protection::Signed { content, signature } = mailcraft_mime::smime::protection(&inner) else { panic!() };
@@ -471,7 +481,7 @@ X-Mailer: MailCraft 0.26.0\r\nUser-Agent: MailCraft\r\nMIME-Version: 1.0\r\nCont
         // And encrypted too: nothing of what sent it inside, nor in the HP-Outer list.
         let sealed = protect(raw, &Me::from(riley.clone()), true, std::slice::from_ref(&riley.chain[0]), true, true).unwrap();
         let mailcraft_mime::smime::Protection::Encrypted(cms) = mailcraft_mime::smime::protection(&sealed) else { panic!() };
-        let (entity, _) = smime::decrypt(&cms, &riley, &mut rand_core::OsRng).unwrap();
+        let (entity, _) = smime::decrypt(&cms, &riley, &mut rand_core::UnwrapErr(getrandom::SysRng)).unwrap();
         assert!(!String::from_utf8_lossy(&entity).contains("X-Mailer"));
     }
 

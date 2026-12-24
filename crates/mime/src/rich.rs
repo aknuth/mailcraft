@@ -354,8 +354,9 @@ fn paragraphs(text: &str) -> Vec<(&str, usize)> {
     out
 }
 
-/// One paragraph's runs as HTML.
-fn para_html(line: &str, start: usize, styles: &Styles) -> String {
+/// One paragraph's runs as HTML, in a message whose text is `base` points and in typeface `own`
+/// (as [`font_name`] writes it) where none is set.
+fn para_html(line: &str, start: usize, styles: &Styles, base: u8, own: Option<&str>) -> String {
     let mut out = String::new();
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
@@ -391,12 +392,17 @@ fn para_html(line: &str, start: usize, styles: &Styles) -> String {
             h = format!("<b>{h}</b>");
         }
         let mut css = Vec::new();
-        if let Some(f) =
-            st.font.as_ref().map(|f| f.replace(|c: char| !(c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')), "")).filter(|f| !f.trim().is_empty())
+        // The message's own typeface isn't written again (a draft opened again has it on every
+        // word, issue #323).
+        if let Some(f) = st
+            .font
+            .as_ref()
+            .map(|f| f.replace(|c: char| !(c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')), ""))
+            .filter(|f| !f.trim().is_empty() && Some(f.trim()) != own)
         {
             css.push(format!("font-family:'{}',sans-serif", f.trim()));
         }
-        if let Some(sz) = st.size.filter(|s| *s != DEFAULT_SIZE) {
+        if let Some(sz) = st.size.filter(|s| *s != base) {
             css.push(format!("font-size:{sz}pt"));
         }
         if let Some(c) = st.color {
@@ -429,6 +435,11 @@ pub fn font_name(name: &str) -> Option<String> {
 /// The longest typeface name kept.
 pub const FONT_NAME_MAX: usize = 64;
 
+/// A size text can be written in: one of [`SIZES`], else `None`.
+pub fn font_size(size: Option<u8>) -> Option<u8> {
+    size.filter(|z| SIZES.contains(z))
+}
+
 fn para_css(p: &Para) -> String {
     let mut css = Vec::new();
     if p.indent > 0 {
@@ -445,16 +456,18 @@ fn para_css(p: &Para) -> String {
 /// The message as HTML: a `<div>` per paragraph (as Outlook writes them), lists grouped, rules
 /// as `<hr>`, pictures by `cid:`.
 pub fn to_html(text: &str, styles: &Styles) -> String {
-    to_html_in(text, styles, None)
+    to_html_in(text, styles, None, None)
 }
 
-/// [`to_html`], its text in typeface `font` where none is set on it (issue #166: the font chosen
-/// for new messages), else in MailCraft's own.
-pub fn to_html_in(text: &str, styles: &Styles, font: Option<&str>) -> String {
+/// [`to_html`], its text in typeface `font` and `size` points where none is set on it (issues
+/// #166 and #267: the font and size chosen for new messages), else in MailCraft's own.
+pub fn to_html_in(text: &str, styles: &Styles, font: Option<&str>, size: Option<u8>) -> String {
     let mut st = styles.clone();
     st.fit(text);
-    let first = font.and_then(font_name).map(|f| format!("'{f}', ")).unwrap_or_default();
-    let mut out = format!("<div style=\"font-family: {first}Aptos, Calibri, 'Segoe UI', Arial, sans-serif; font-size: {DEFAULT_SIZE}pt\">\n");
+    let own = font.and_then(font_name);
+    let first = own.as_ref().map(|f| format!("'{f}', ")).unwrap_or_default();
+    let base = font_size(size).unwrap_or(DEFAULT_SIZE);
+    let mut out = format!("<div style=\"font-family: {first}Aptos, Calibri, 'Segoe UI', Arial, sans-serif; font-size: {base}pt\">\n");
     let mut open: Option<(List, u8)> = None;
     for (n, (line, start)) in paragraphs(text).into_iter().enumerate() {
         let p = st.para(n);
@@ -469,7 +482,7 @@ pub fn to_html_in(text: &str, styles: &Styles, font: Option<&str>) -> String {
                 open = want;
             }
         }
-        let body = para_html(line, start, &st);
+        let body = para_html(line, start, &st, base, own.as_deref());
         if p.rule {
             out.push_str("<hr style=\"border:none; border-top:1px solid #e1e1e1; margin:0.5em 0\">\n");
         } else if open.is_some() {
@@ -529,6 +542,18 @@ pub fn to_text(text: &str, styles: &Styles) -> String {
 /// A received message's formatted body as editable text and styles (to reply or carry on a
 /// draft with its formatting).
 pub fn from_rich(lines: &RichText) -> (String, Styles) {
+    editable(lines, false)
+}
+
+/// [`from_rich`] for a message MailCraft wrote ([`crate::written_rich`]: a draft opened again),
+/// each run in the typeface and size it was written in (issue #323: it came back in MailCraft's
+/// own font).
+pub fn from_written(lines: &RichText) -> (String, Styles) {
+    editable(lines, true)
+}
+
+/// `lines` as editable text and styles, in their typefaces and sizes when `fonts`.
+fn editable(lines: &RichText, fonts: bool) -> (String, Styles) {
     let mut text = String::new();
     let mut styles = Styles::plain("");
     styles.chars.clear();
@@ -540,7 +565,7 @@ pub fn from_rich(lines: &RichText) -> (String, Styles) {
         }
         styles.paras.push(Para::default());
         for sp in line {
-            let mut st = span_style(sp);
+            let mut st = span_style(sp, fonts);
             // A picture in the message stays one (a reply or forward sends it on); one on the
             // web stays one by its address, never loaded (issue #10).
             let cid = sp
@@ -580,7 +605,7 @@ pub fn from_rich(lines: &RichText) -> (String, Styles) {
     (text, styles)
 }
 
-fn span_style(sp: &Span) -> Style {
+fn span_style(sp: &Span, fonts: bool) -> Style {
     let heading = match sp.heading {
         1 => Some(20),
         2 => Some(16),
@@ -593,10 +618,13 @@ fn span_style(sp: &Span) -> Style {
         italic: sp.italic,
         strike: sp.strike,
         mono: sp.code,
-        size: heading,
         color: sp.color,
         highlight: sp.background,
         link: sp.link.clone().filter(|l| safe_link(l)),
+        // In the typeface and size it was written in, when asked (issue #323: a draft opened
+        // again came back in MailCraft's own).
+        font: sp.font.as_deref().and_then(font_name).filter(|_| fonts),
+        size: heading.or_else(|| sp.size.filter(|_| fonts).and_then(|px| crate::html::fonts::points(f32::from(px)))),
         ..Default::default()
     }
 }

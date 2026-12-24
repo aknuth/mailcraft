@@ -11,38 +11,54 @@
 //! script the events directly.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod agents;
 pub mod backup;
 pub mod cmd;
+pub mod policy;
 pub mod sample;
 mod session;
+pub mod toolbar;
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
+pub use agents::agents_params;
+pub use cmd::asking::{AgentRule, Begins};
 pub use mailcraft_mime as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_pgp as pgp;
 pub use mailcraft_print as print;
+/// The paper PDFs are laid out on ([`Session::print_paper`]).
+pub use mailcraft_print::Paper;
+/// A title cut to a narrow box at whole words: the Schedule view's and the printed calendar's.
+pub use mailcraft_print::whole_words;
 pub use mailcraft_smime as smime;
 pub use mailcraft_store as store;
+pub use session::camel as setting_key;
 pub use session::{
-    ACCENTS, ARRANGE_HEADINGS, AccountState, AgeUnit, ArchiveRule, Arrange, AutoArchive, BodyWork, CardSearch, Changes, Compacting, Compaction,
-    Compose, CtrlEnter, Drafted, Filed, FolderArchive, FolderDensity, FolderRef, IDLE_AFTER_S, ImportState, Imports, IndexPass, KeySource, KnownCert,
-    KnownKey, ListFilter, Lock, MoveTarget, NotesOrder, Notice, PANICS_CAUGHT, PGP_DOC, PaneSection, PgpSettings, Picture, Prefs, PreparedBody,
-    Quote, Reach, Reactions, ReadInPane, Reading, ReadingPane, RevocationCheck, Row, SMIME_DOC, SOURCE_SHOWN, Scheme, Seal, SearchProgress,
-    SearchScope, SearchStats, SearchWork, Security, SendBlock, SendCheck, SendReceive, SenderAddresses, SenderMarks, ServerSearch, Session, SignedBy,
-    SmimeSettings, SourceView, StartIn, TransferRow, TrustedCertificate, UNDO_SEND_MAX, UndoHold, UpdateCheck, VacationState, View, accent_code,
-    accent_rgb,
-    invite::{AnsweredInvites, Fit, Invite, InviteDay, InviteProblem, Route},
+    ACCENTS, ARRANGE_HEADINGS, AccountCheck, AccountState, AgeUnit, ArchiveRule, Arrange, AutoArchive, BY_ORGANISATION, BodyWork, COLUMN_WIDTH,
+    CardSearch, Changes, Compacting, Compaction, Compose, CtrlEnter, DETAILS, Drafted, Favorite, Filed, FolderArchive, FolderDensity, FolderRef,
+    IDLE_AFTER_S, ImportState, Imports, IndexPass, KeySource, KnownCert, KnownKey, ListColumn, ListColumns, ListFilter, Lock, MoveTarget,
+    NO_HELD_KEYS, NORMAL_TEXT, NotesOrder, Notice, ORG_SETTINGS, OpenGroups, OutboxGoing, PANICS_CAUGHT, PGP_DOC, PINNED_HEADING, PaneSection,
+    PersonActivity, PersonFile, PersonLink, PersonMeeting, PersonPeer, PersonThread, PgpSettings, Picture, Prefs, PreparedBody, PrintTypeface,
+    ProviderServers, Quote, ROW_ACTIONS_MAX, Reach, Reactions, ReadInPane, Reading, ReadingPane, RevocationCheck, Row, RowAction, SAVE_DRAFTS_MAX,
+    SMIME_DOC, SOURCE_SHOWN, Scheme, Seal, SearchProgress, SearchScope, SearchStats, SearchWork, Security, SendBlock, SendCheck, SendReceive,
+    SenderAddresses, SenderMarks, SentFollowUp, ServerSearch, Session, SignedBy, SmimeSettings, SourceView, StartIn, TEMPLATE_TITLE_MAX,
+    TEXT_SIZE_RANGE, TEXT_SIZES, Template, TransferRow, TrustedCertificate, UNDO_SEND_MAX, Undo, UndoHold, UpdateCheck, VacationState, View,
+    WrittenAs, accent_code, accent_rgb, card_photo,
+    invite::{
+        AnsweredInvites, Fit, Invite, InviteDay, InviteProblem, MailWords, PRINT_WORDS, PassedOn, PrintWords, Route, WaitingInvite,
+        forwarding_allowed, proposals_allowed,
+    },
     junk::{JunkList, junk_entry},
     newer_release, parse_key,
     pim::{
-        ACCOUNT_COLOR, AgendaItem, CalMode, DueReminder, EVENT_HITS_MAX, EventHit, EventWhen, FREE_LENGTHS, FreeBusyState, ListedTask, LocalEvents,
-        Module, NoteRef, Person, TASKS_CALENDAR, TODO_BAR_SPLIT, TODO_BAR_WIDTH, TaskRef, TasksOrder, TodoBar, TodoGroup, TodoItem, TodoWhat,
-        parse_local,
+        AgendaItem, CALENDAR_COLORS, CalColor, CalMode, CalendarWay, DueReminder, EVENT_HITS_MAX, EventHit, EventWhen, FREE_LENGTHS, FreeBusyState,
+        GuestTimes, ListedTask, LocalEvents, LocalMove, Module, NoteRef, Person, RoomsState, SUBTASK_DEPTH_MAX, TASKS_CALENDAR, TODO_BAR_SPLIT,
+        TODO_BAR_WIDTH, TaskHeading, TaskLine, TaskRef, TasksOrder, TasksView, TodoBar, TodoGroup, TodoItem, TodoWhat, parse_local, side_by_side,
     },
-    quick_steps::QuickStep,
+    quick_steps::{QuickForward, QuickStep},
     search_folders::SearchFolder,
     server_rules::{OUTLOOK_LIST, ServerRulesState},
     signature_parts,
@@ -102,6 +118,42 @@ pub struct CommandSpec {
     /// list or the view without acting on the open message, or is about a data file (the window
     /// tells the idle policy how long it's been every half minute).
     pub leaves_body: bool,
+    /// The setting it changes, as the settings name it (`autoPictures`, or the field's own name,
+    /// `auto_pictures`); `""` for none. Locked by the organisation (issue #245), it's refused.
+    pub setting: &'static str,
+    /// It acts on the selected messages: `keys` (messages in the list shown) selects them first,
+    /// as clicks would (issue #255: an agent couldn't name the messages to delete).
+    pub on_selection: bool,
+    /// With no `account`, it acts on the account shown (`account_or_shown`): an agent's is asked
+    /// about naming that account, and acts on it whatever is shown by the time it's allowed
+    /// (GHSA-j6hp-9m89-5m2c, found in review).
+    pub on_shown_account: bool,
+    /// It acts on the message open: `key`, when given, must be that message (an agent's is
+    /// asked about naming it, and acts on no other), which is checked before any runs
+    /// ([`Session::run`]). One that names its own item (`uid`) acts on that instead.
+    pub on_open_message: bool,
+    /// The message `key` names needn't be open: with none, it's the one open
+    /// ([`CommandSpec::on_open_message_or_named`]).
+    pub names_any_message: bool,
+    /// With no `key`, it acts on the message in focus in the list ([`Session::message_in_focus`]):
+    /// an agent's is asked about naming that one, and acts on no other.
+    pub on_message_in_focus: bool,
+    /// With no `folder` (and `account`), it acts on the folder shown: an agent's is asked about
+    /// naming it, and acts on it whatever is shown by then (found in review).
+    pub on_shown_folder: bool,
+    /// What AI agents may do with it: with no mark, the user is asked every time, however agents
+    /// are allowed (GHSA-j6hp-9m89-5m2c). One that's safe is marked so where it's written, with
+    /// why ([`CommandSpec::agents_free`]).
+    pub agents: AgentRule,
+    /// Agents are asked before it runs whatever `agents` says ([`CommandSpec::asks`]).
+    pub must_ask: bool,
+    /// It begins a message, with what an agent gives it or what it answers in it
+    /// ([`CommandSpec::agents_begin`]).
+    pub begins: Option<Begins>,
+    /// Why it would be refused with these params, as things are, said before an agent's is asked
+    /// about (issue #469: approved, it was refused): what it checks first, changing nothing.
+    /// `None`: nothing checked first.
+    pub checks: Option<fn(&Session, &Value) -> Result<(), CmdError>>,
 }
 
 fn always(_: &Session) -> Option<&'static str> {
@@ -110,7 +162,27 @@ fn always(_: &Session) -> Option<&'static str> {
 
 impl CommandSpec {
     pub const fn new(id: &'static str, label: &'static str, location: &'static str, run: fn(&mut Session, &Value) -> CmdResult) -> Self {
-        CommandSpec { id, label, location, shortcut: "", params: "{}", enabled: always, run, leaves_body: false }
+        CommandSpec {
+            id,
+            label,
+            location,
+            shortcut: "",
+            params: "{}",
+            enabled: always,
+            run,
+            leaves_body: false,
+            setting: "",
+            on_selection: false,
+            on_shown_account: false,
+            on_open_message: false,
+            names_any_message: false,
+            on_message_in_focus: false,
+            on_shown_folder: false,
+            agents: AgentRule::Asks,
+            must_ask: false,
+            begins: None,
+            checks: None,
+        }
     }
     pub const fn key(mut self, s: &'static str) -> Self {
         self.shortcut = s;
@@ -125,8 +197,50 @@ impl CommandSpec {
         self.leaves_body = true;
         self
     }
+    /// What it checks before an agent's is asked about ([`CommandSpec::checks`]).
+    pub const fn checks(mut self, f: fn(&Session, &Value) -> Result<(), CmdError>) -> Self {
+        self.checks = Some(f);
+        self
+    }
     pub const fn when(mut self, f: fn(&Session) -> Option<&'static str>) -> Self {
         self.enabled = f;
+        self
+    }
+    /// It acts on the selected messages ([`CommandSpec::on_selection`]), enabled as `f` says.
+    pub const fn on_selection(mut self, f: fn(&Session) -> Option<&'static str>) -> Self {
+        self.enabled = f;
+        self.on_selection = true;
+        self
+    }
+    /// With no `account`, it acts on the account shown ([`CommandSpec::on_shown_account`]).
+    pub const fn on_shown_account(mut self) -> Self {
+        self.on_shown_account = true;
+        self
+    }
+    /// It acts on the message open ([`CommandSpec::on_open_message`]).
+    pub const fn on_open_message(mut self) -> Self {
+        self.on_open_message = true;
+        self
+    }
+    /// It acts on the message named, open or not, or with none named on the one open.
+    pub const fn on_open_message_or_named(mut self) -> Self {
+        self.on_open_message = true;
+        self.names_any_message = true;
+        self
+    }
+    /// It acts on the message in focus ([`CommandSpec::on_message_in_focus`]).
+    pub const fn on_message_in_focus(mut self) -> Self {
+        self.on_message_in_focus = true;
+        self
+    }
+    /// It acts on the folder shown ([`CommandSpec::on_shown_folder`]).
+    pub const fn on_shown_folder(mut self) -> Self {
+        self.on_shown_folder = true;
+        self
+    }
+    /// The setting it changes ([`CommandSpec::setting`]).
+    pub const fn setting(mut self, key: &'static str) -> Self {
+        self.setting = key;
         self
     }
 }
@@ -153,7 +267,13 @@ impl Registry {
         Value::Array(
             self.specs
                 .iter()
-                .map(|s| serde_json::json!({"id": s.id, "label": s.label, "location": s.location, "shortcut": s.shortcut, "params": s.params}))
+                .map(|s| {
+                    let mut d = serde_json::json!({"id": s.id, "label": s.label, "location": s.location, "shortcut": s.shortcut, "params": s.params});
+                    if s.on_selection {
+                        d["keys"] = serde_json::json!("the messages it acts on, in the list shown: [key]; else those selected");
+                    }
+                    d
+                })
                 .collect(),
         )
     }

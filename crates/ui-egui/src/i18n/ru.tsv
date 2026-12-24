@@ -133,7 +133,6 @@
 	Mail from {sender}	Письма от {sender}
 	MailCraft	MailCraft
 	MailCraft {version} · an ArtCraft app · MIT OR Apache-2.0	MailCraft {version} · приложение ArtCraft · MIT OR Apache-2.0
-	Mailing list: unsubscribe at {address}	Список рассылки: отписаться по адресу {address}
 	Mar	мар
 	Mark all as read	Отметить всё как прочитанное
 	Mark as read	Отметить как прочитанное
@@ -165,7 +164,6 @@
 	Copy {n} messages	Копировать письма: {n}
 	Move “{folder}” to	Переместить «{folder}» в
 	Name	Имя
-	Names <addresses>, separated by ; or ,	Имена <адреса> через ; или ,
 	New category	Новая категория
 	New category…	Новая категория…
 	New folder	Новая папка
@@ -191,7 +189,7 @@
 	Older	Раньше
 	On / off	Вкл. / выкл.
 	Open	Открыть
-	Open as a PDF to print	Открыть как PDF для печати
+	Print, or open as a PDF to print from the viewer	Напечатать или открыть как PDF для печати из программы просмотра
 	Open in {app}	Открыть в {app}
 	Open it in the Craft app for this kind of file	Открыть в приложении Craft для таких файлов
 	Open with the system's app	Открыть в системном приложении
@@ -209,6 +207,7 @@
 	Pictures from the web are hidden to protect your privacy.	Изображения из интернета скрыты для защиты вашей конфиденциальности.
 	Picture…	Изображение…
 	Pin	Закрепить
+	Pinned	Закреплённые
 	Plain text	Обычный текст
 	Preview	Предпросмотр
 	Print	Печать
@@ -231,7 +230,7 @@
 	Results for “{query}”	Результаты для «{query}»
 	Right	Справа
 	Rules	Правила
-	Rules run on new mail as it arrives in an Inbox, in this order.	Правила применяются к новой почте при поступлении во «Входящие», в этом порядке.
+	Rules run in this order, on new mail as it arrives in an Inbox, and on mail you send as its copy reaches Sent.	Правила применяются в этом порядке к новой почте, когда она приходит во «Входящие», и к отправляемой почте, когда её копия попадает в «Отправленные».
 	Rules…	Правила…
 	Run now	Выполнить сейчас
 	Run on the folder on screen	Выполнить для открытой папки
@@ -280,11 +279,13 @@
 	Sep	сен
 	Server settings	Параметры сервера
 	Servers: {imap} (IMAP {imap_port}), {smtp} (SMTP {smtp_port})	Серверы: {imap} (IMAP {imap_port}), {smtp} (SMTP {smtp_port})
-	Settings found: {source}	Параметры найдены: {source}
 	Show a desktop notification when new mail arrives	Показывать уведомление на рабочем столе при новой почте
 	Keep MailCraft running when its window is closed	Не завершать MailCraft при закрытии окна
 	Start MailCraft in the notification area	Запускать MailCraft в области уведомлений
 	Start MailCraft minimized	Запускать MailCraft свёрнутым
+	Start MailCraft when you sign in	Запускать MailCraft при входе в систему
+	It starts as you sign in to this computer and checks for mail. Its window comes up too, unless it's kept running when closed and started put away (below).	Запускается при входе в этот компьютер и проверяет почту. Окно тоже открывается, если только MailCraft не остаётся работать после закрытия и не запускается скрытым (ниже).
+	Starting MailCraft at sign-in couldn't be changed: {error}	Не удалось изменить запуск MailCraft при входе в систему: {error}
 	It checks for mail and announces it with its window put away, as when it's closed. Started to open a link or a file, it opens the window.	Он проверяет почту и сообщает о ней, пока окно убрано, как после закрытия. Запущенный, чтобы открыть ссылку или файл, он открывает окно.
 	Show the unread mail on its icon	Показывать непрочитанную почту на значке
 	How many unread messages the Inboxes have, in the corner of MailCraft's icon in the notification area	Сколько непрочитанных писем во входящих — в углу значка MailCraft в области уведомлений
@@ -310,18 +311,14 @@
 	Subject contains	Тема содержит
 	Sun	вс
 	Sunday	воскресенье
-	Switch to dark mode	Тёмный режим
-	Switch to light mode	Светлый режим
 	System	Система
 	Text	Текст
 	Text or address	Текст или адрес
 	The PDF couldn't be opened: {error}	Не удалось открыть PDF: {error}
-	The folder and everything in it will be moved to Deleted Items.	Папка со всем содержимым будет перемещена в «Удалённые».
 	The folder, its subfolders and all the mail in them will be deleted for good. This can't be undone.	Папка, её вложенные папки и вся почта в них будут удалены окончательно. Это нельзя отменить.
 	The link couldn't be opened: {error}	Не удалось открыть ссылку: {error}
 	The sign-in page couldn't be opened: {error}	Не удалось открыть страницу входа: {error}
 	Theme	Тема оформления
-	Then	Тогда
 	These {n} messages will be deleted for good. This can't be undone.	Эти письма ({n}) будут удалены окончательно. Это нельзя отменить.
 	This folder	Эта папка
 	This message couldn't be downloaded: {error}	Не удалось загрузить это письмо: {error}
@@ -357,7 +354,6 @@
 	Wed	ср
 	Wednesday	среда
 	Welcome to MailCraft	Добро пожаловать в MailCraft
-	When mail	Когда письмо
 	Without encryption your password travels in the clear. Use only for local test servers.	Без шифрования пароль передаётся открытым текстом. Используйте только для локальных тестовых серверов.
 	Work	Работа
 	Write your message…	Напишите письмо…
@@ -402,9 +398,12 @@
 	Checking with the server…	Запрос к серверу…
 	Compact list	Компактный список
 	Single-line list	Список в одну строку
+	Show category names in the list	Показывать названия категорий в списке
+	Tint messages in their category's colour	Подкрашивать сообщения цветом их категории
+	The first category's, when a message has several	Цветом первой категории, если у сообщения их несколько
+	Shade every other message	Затенять каждое второе сообщение
 	One line a message: the sender, the subject and the time	Одна строка на сообщение: отправитель, тема и время
 	Don't send automatic replies	Не отправлять автоответы
-	Each sender gets one reply a day while they're on. They're kept on your mail server, so they work while this computer is off.	Каждый отправитель получает один ответ в день, пока они включены. Они хранятся на почтовом сервере и работают, даже когда этот компьютер выключен.
 	Empty	Очистить
 	Empty Deleted Items…	Очистить «Удалённые»…
 	Empty Junk Email…	Очистить «Нежелательную почту»…
@@ -430,7 +429,6 @@
 	On from {from}	Включены с {from}
 	On from {from} until {until}	Включены с {from} по {until}
 	On until {until}	Включены до {until}
-	Only between these days	Только в эти дни
 	Pictures from the web load only when you ask. These senders' pictures always load:	Изображения из интернета загружаются только по вашей просьбе. Изображения этих отправителей загружаются всегда:
 	Privacy	Конфиденциальность
 	Reading	Чтение
@@ -443,7 +441,7 @@
 	Formatting, colours and pictures are left out. Show formatted, above a message, shows that one as it was sent.	Форматирование, цвета и рисунки опускаются. «Показать с форматированием» над письмом показывает это письмо таким, каким оно было отправлено.
 	Show mail without its formatting	Показывать письма без форматирования
 	Show a line of each message in the list	Показывать строку каждого письма в списке
-	Sort new mail as it arrives: move it, flag it, categorize it.	Сортируйте новую почту при поступлении: перемещайте, помечайте, распределяйте по категориям.
+	Sort mail as it arrives, or as you send it: move it, flag it, categorize it.	Сортировать почту при получении или отправке: перемещать, помечать флажком, назначать категорию.
 	Source code and issues	Исходный код и сообщения об ошибках
 	Subject (optional)	Тема (необязательно)
 	Tell people you're away: each sender gets one reply while they're on, even when this computer is off.	Сообщите, что вас нет: каждый отправитель получит один ответ, пока они включены, даже если этот компьютер выключен.
@@ -570,20 +568,17 @@
 	Center (Ctrl+E)	По центру (Ctrl+E)
 	Align right (Ctrl+R)	По правому краю (Ctrl+R)
 	Clear all formatting (Ctrl+Space)	Очистить всё форматирование (Ctrl+Пробел)
-	Address Book	Адресная книга
 	Ctrl+Shift+B	Ctrl+Shift+B
-	Attach File	Вложить файл
 	Ctrl+K	Ctrl+K
 	Pictures	Рисунки
 	Address	Адрес
 	Insert	Вставить
 	Remove link	Удалить ссылку
-	Select Names	Выбор имён
+	Select names	Выбор имён
 	Search	Поиск
 	Name or address	Имя или адрес
 	All addresses	Все адреса
 	Contacts	Контакты
-	Email Address	Адрес электронной почты
 	No one found.	Никого не найдено.
 	To ->	Кому ->
 	Cc ->	Копия ->
@@ -612,6 +607,7 @@
 	POP and SMTP	POP и SMTP
 	Servers: {pop} (POP {pop_port}), {smtp} (SMTP {smtp_port})	Серверы: {pop} (POP {pop_port}), {smtp} (SMTP {smtp_port})
 	Fonts	Шрифты
+	Spelling dictionaries	Орфографические словари
 	Data files	Файлы данных
 	Open folder	Открыть папку
 	Move…	Переместить…
@@ -633,7 +629,7 @@
 	Kept until deleted from Deleted Items	Хранится до удаления из папки «Удаленные»
 	Kept for good	Хранится всегда
 	Arrange by: {field}	Упорядочить по: {field}
-	By {field} ⏷	По: {field} ⏷
+	By {field}	По: {field}
 	Reverse sort	Обратный порядок
 	Show in groups	Показывать группами
 	Size	Размер
@@ -670,8 +666,7 @@
 	Folder pane	Область папок
 	Minimize the folder pane	Свернуть область папок
 	Show the folder pane	Показать область папок
-	Save As	Сохранить как
-	Save Attachments	Сохранить вложения
+	Save attachments	Сохранить вложения
 	Exit	Выход
 	High importance	Высокая важность
 	Low importance	Низкая важность
@@ -684,17 +679,14 @@
 	Run it now on the mail already in the Inbox	Применить сейчас к почте во «Входящих»
 	Run on the mail already in the Inbox	Применить к почте во «Входящих»
 	More options	Другие действия
-	Save As…	Сохранить как…
-	Save All Attachments…	Сохранить все вложения…
+	Save all attachments…	Сохранить все вложения…
 	This picture can't be shown.	Не удаётся показать это изображение.
-	Close Search	Закрыть поиск
+	Close search	Закрыть поиск
 	Look in	Искать в
 	Account	Учетная запись
 	Account settings…	Настройки учетной записи…
 	Delete all…	Удалить все…
 	Delete all	Удалить все
-	Delete everything in “{folder}”?	Удалить все в «{folder}»?
-	Every message in it will be moved to Deleted Items.	Все сообщения из нее будут перемещены в «Удаленные».
 	Find related	Найти связанные
 	Messages in this conversation	Сообщения этой беседы
 	Messages from sender	Сообщения от отправителя
@@ -705,9 +697,10 @@
 	Messages	Сообщения
 	Open file location	Открыть расположение файла
 	Properties…	Свойства…
-	{folder} Properties	Свойства: {folder}
+	{folder} properties	Свойства: {folder}
 	Size on this computer	Размер на этом компьютере
 	Quick print	Быстрая печать
+	Print preview	Предварительный просмотр
 	Always move to Focused	Всегда перемещать в «Отсортированные»
 	Always move to Other	Всегда перемещать в «Другие»
 	Follow up	К исполнению
@@ -715,12 +708,6 @@
 	Mark complete	Отметить как выполненное
 	Clear flag	Снять флажок
 	This week	На этой неделе
-	Follow up.	К исполнению.
-	Follow up. Due today.	К исполнению. Срок — сегодня.
-	Follow up. Due {date}.	К исполнению. Срок — {date}.
-	Follow up. Overdue: it was due {date}.	К исполнению. Просрочено: срок был {date}.
-	Completed.	Выполнено.
-	Completed on {date}.	Выполнено {date}.
 	This message was sent with high importance.	Это сообщение отправлено с высокой важностью.
 	This message was sent with low importance.	Это сообщение отправлено с низкой важностью.
 	Delay delivery	Задержать доставку
@@ -758,6 +745,7 @@
 	Cut	Вырезать
 	Copy	Копировать
 	Paste	Вставить
+	Paste as plain text	Вставить как обычный текст
 	Select all	Выделить все
 	Link…	Ссылка…
 	Open link	Открыть ссылку
@@ -775,6 +763,7 @@
 	The sheet is empty.	Лист пуст.
 	There's no preview for this file.	Для этого файла нет предварительного просмотра.
 	{n} people	Людей: {n}
+	1 person	Людей: 1
 	Cards	Карточки
 	Phone list	Список телефонов
 	Full name	Полное имя
@@ -801,7 +790,7 @@
 	Existing data file (optional)	Существующий файл данных (необязательно)
 	Mail from an old .pst or .mailcraft file comes in first	Сначала загружается почта из старого файла .pst или .mailcraft
 	Open a data file	Открыть файл данных
-	Bring in an Outlook data file (.pst) or a MailCraft one (.mailcraft). It opens as a mailbox of its own, with its folders, kept on this computer.	Загрузите файл данных Outlook (.pst) или MailCraft (.mailcraft). Он откроется как отдельный почтовый ящик со своими папками и будет храниться на этом компьютере.
+	Bring in an Outlook data file (.pst, .ost) or a MailCraft one (.mailcraft). It opens as a mailbox of its own, with its folders, kept on this computer.	Загрузите файл данных Outlook (.pst, .ost) или MailCraft (.mailcraft). Он откроется как отдельный почтовый ящик со своими папками и будет храниться на этом компьютере.
 	Move up	Переместить вверх
 	Move down	Переместить вниз
 	Updating…	Обновление…
@@ -825,7 +814,6 @@
 	A message opened in its own window (double-click) is always marked as read.	Сообщение, открытое в отдельном окне (двойной щелчок), всегда помечается как прочитанное.
 	Mark messages as read in the reading pane	Помечать сообщения прочитанными в области чтения
 	When I choose another message	Когда я выбираю другое сообщение
-	When it's shown, after	Когда показано, через
 	seconds	с
 	Arrange by	Упорядочить по
 	Last changed	Последнее изменение
@@ -842,8 +830,6 @@
 	Shown: click to hide it	Показан: щёлкните, чтобы скрыть
 	Side by side	Рядом
 	Mail kept on this computer	Почта на этом компьютере
-	Of each folder, keep	Из каждой папки хранить
-	Download in full for reading offline	Загружать полностью для чтения без сети
 	New mail always comes in. Older mail past these stays on the server; the rest of each message is downloaded when it's opened.	Новая почта приходит всегда. Более старая остаётся на сервере; остальное в каждом письме загружается при открытии.
 	the newest 1,000	последние 1000
 	the newest 40	последние 40
@@ -934,11 +920,11 @@
 	On this computer	На этом компьютере
 	Open…	Открыть…
 	Remove account	Удалить учётную запись
+	Account added: {address}	Учётная запись добавлена: {address}
 	Save your rules in a file, to keep them or to use them on another computer.	Сохраняет правила в файл, чтобы сохранить их или использовать на другом компьютере.
 	Rules saved in {file}: {n}	Правил сохранено в {file}: {n}
 	Save {n} Selected…	Сохранить выбранные ({n})…
 	Run all	Выполнить все
-	Run every rule that's on, on the mail already in the Inbox	Выполняет все включённые правила для писем, которые уже во «Входящих»
 	Find a rule	Найти правило
 	No rule matches.	Нет подходящих правил.
 	 and {n} more	 и ещё {n}
@@ -976,6 +962,20 @@ folder	Archive	Архив
 
 # A month's full name, where it differs from its short form.
 month	May	Май
+
+# A month's name in a date, after its day (17 December 2026), where that differs.
+date	January	января
+date	February	февраля
+date	March	марта
+date	April	апреля
+date	May	мая
+date	June	июня
+date	July	июля
+date	August	августа
+date	September	сентября
+date	October	октября
+date	November	ноября
+date	December	декабря
 	Add shared mailbox…	Добавить общий почтовый ящик…
 	Remove shared mailbox	Удалить общий почтовый ящик
 	Opened by the server for your access to it	Открыт сервером, так как у вас есть доступ
@@ -984,9 +984,6 @@ month	May	Май
 	Sign in with	Способ входа
 	NTLM (Secure Password Authentication)	NTLM (безопасная проверка пароля)
 	No sign-in	Без входа
-	Its user name	Его имя пользователя
-	Its password	Его пароль
-	Password (unchanged when empty)	Пароль (без изменений, если пусто)
 	There's no folder to put the attachment in for another app	Нет папки, куда положить вложение для другого приложения
 	Check for updates	Проверить обновления
 	Checking…	Проверка…
@@ -1007,7 +1004,7 @@ month	May	Май
 	Close anyway	Всё равно закрыть
 	Edit notes	Изменить заметки
 	Getting them from the server…	Загрузка с сервера…
-	Messages download when you open them and are held in memory only: nothing is written to this computer. Changes made while offline, mail still waiting to be sent, and calendars, contacts and notes kept only in MailCraft are lost when it closes (you're asked first).	Сообщения загружаются при открытии и хранятся только в памяти: на этот компьютер ничего не записывается. Изменения, сделанные без сети, ещё не отправленная почта, а также календари, контакты и заметки, которые есть только в MailCraft, теряются при его закрытии (сначала вас спросят).
+	Messages download when you open them and are held in memory only: nothing is written to this computer. Changes made while offline, mail still waiting to be sent, and calendars, contacts, notes and tasks kept only in MailCraft are lost when it closes (you're asked first).	Сообщения загружаются при открытии и хранятся только в памяти: на этот компьютер ничего не записывается. Изменения, сделанные без сети, ещё не отправленная почта, а также календари, контакты, заметки и задачи, которые есть только в MailCraft, теряются при его закрытии (сначала вас спросят).
 	Mail older than what's kept here is only on the server.	Письма старше хранящихся здесь есть только на сервере.
 	Search the server	Искать на сервере
 	Searching the server…	Поиск на сервере…
@@ -1032,12 +1029,12 @@ month	May	Май
 	1 week	1 неделя
 	{n} weeks	{n} нед.
 	0 minutes before start	За 0 мин. до начала
-	1 Reminder	1 напоминание
-	{n} Reminders	Напоминаний: {n}
+	1 reminder	1 напоминание
+	{n} reminders	Напоминаний: {n}
 	Click Snooze to be reminded again in:	Нажмите «Отложить», чтобы получить напоминание через:
 	Dismiss	Закрыть
-	Dismiss All	Закрыть все
-	Open Item	Открыть элемент
+	Dismiss all	Закрыть все
+	Open item	Открыть элемент
 	Overdue	Просрочено
 	Now	Сейчас
 	In {n} minutes	Через {n} мин.
@@ -1108,10 +1105,10 @@ month	May	Май
 	Also being written:	Также пишется:
 	Play animations	Воспроизводить анимацию
 	Hovers, selections and panes ease into place; off, everything changes at once	Наведение, выделение и панели меняются плавно; если выключить, всё меняется сразу
-	Current Folder	Текущая папка
+	Current folder	Текущая папка
 	Subfolders	Вложенные папки
-	Current Mailbox	Текущий почтовый ящик
-	All Mailboxes	Все почтовые ящики
+	Current mailbox	Текущий почтовый ящик
+	All mailboxes	Все почтовые ящики
 	Recent searches	Недавние поиски
 	Clear recent searches	Очистить недавние поиски
 	Advanced search	Расширенный поиск
@@ -1120,6 +1117,7 @@ month	May	Май
 	Clear	Очистить
 	No results. Try fewer words.	Ничего не найдено. Попробуйте меньше слов.
 	This update wasn't sent by the meeting's organizer, so it can't change your calendar.	Это обновление отправил не организатор встречи, поэтому оно не может изменить ваш календарь.
+	You don't organize this meeting, so this message can't change your calendar.	Вы не организатор этой встречи, поэтому это сообщение не может изменить ваш календарь.
 	This answer wasn't sent by the guest it's from, so it can't be recorded.	Этот ответ отправил не тот гость, от имени которого он написан, поэтому его нельзя учесть.
 	This invitation is out of date: your calendar has a newer version.	Это приглашение устарело: в вашем календаре есть более новая версия.
 	Left out because they couldn't be read: {n}	Пропущено, так как не удалось прочитать: {n}
@@ -1228,9 +1226,7 @@ month	May	Май
 	Import the .p12 or .pfx file your certificate came in, or use one on a smart card.	Импортируйте файл .p12 или .pfx, в котором пришёл сертификат, или используйте сертификат со смарт-карты.
 	Look in the Keychain	Искать в связке ключей
 	Looking…	Поиск…
-	The card's PIN	PIN-код карты
 	The key stays on the card; its PIN is kept in the system's keychain.	Ключ остаётся на карте; PIN-код хранится в связке ключей системы.
-	The module your card came with (OpenSC's reads most cards):	Модуль, который прилагается к карте (модуль OpenSC читает большинство карт):
 	Use	Использовать
 	no certificate with its key was found	сертификат с ключом не найден
 	the PIN is wrong, or the card is locked	неверный PIN-код или карта заблокирована
@@ -1254,7 +1250,6 @@ month	May	Май
 	Use one from Windows…	Взять из Windows…
 	Use one from the Keychain…	Взять из связки ключей…
 	the certificate is in another computer's certificate store	сертификат находится в хранилище сертификатов другого компьютера
-	Or use one this computer has	Или взять тот, что есть на этом компьютере
 	On a smart card, or kept by the system: the key stays where it is.	На смарт-карте или в хранилище системы: ключ остаётся на месте.
 	Windows can't agree a key with this EC key (its provider may keep it for signing only)	Windows не может согласовать ключ с этим EC-ключом (возможно, поставщик держит его только для подписи)
 	the card has few PIN tries left, so MailCraft won't try it: give its PIN again (File › Info › Security › Use a smart card…)	у карты осталось мало попыток ввода PIN-кода, поэтому MailCraft не будет пробовать: введите PIN-код снова (Файл › Сведения › Безопасность › Использовать смарт-карту…)
@@ -1278,6 +1273,8 @@ month	May	Май
 	MailCraft {version} is ready	MailCraft {version} готов
 	MailCraft {version} is ready. Restart now to install it, or it installs when you close MailCraft.	MailCraft {version} готов. Перезапустите сейчас, чтобы установить его, или он установится при закрытии MailCraft.
 	Restart MailCraft to install it now, or it installs when you close MailCraft.	Перезапустите MailCraft, чтобы установить его сейчас, или он установится при закрытии MailCraft.
+	MailCraft is updated to {version}.	MailCraft обновлён до версии {version}.
+	MailCraft {version} didn't install. It's offered again.	MailCraft {version} не установлен. Он будет предложен снова.
 	Restart now	Перезапустить сейчас
 	The update is downloaded and checked. It installs now, as MailCraft closes, which takes a moment; open MailCraft again when it's done.	Обновление загружено и проверено. Оно устанавливается сейчас, при закрытии MailCraft, это займёт немного времени; затем откройте MailCraft снова.
 	The update is downloaded and checked. Restart MailCraft now to install it, or it installs when you close MailCraft.	Обновление загружено и проверено. Перезапустите MailCraft сейчас, чтобы установить его, или оно установится при закрытии MailCraft.
@@ -1298,7 +1295,6 @@ month	May	Май
 	Calendar server (CalDAV)	Сервер календаря (CalDAV)
 	Contacts server (CardDAV)	Сервер контактов (CardDAV)
 	Calendars at {url}	Календари: {url}
-	Contacts at {url}	Контакты: {url}
 	Printer	Принтер
 	Copies	Копии
 	Sent to {printer}	Отправлено на {printer}
@@ -1306,7 +1302,6 @@ month	May	Май
 	Looked for when the account syncs	Ищется при синхронизации учётной записи
 	MailCraft looks for your calendars and contacts on your mail provider's server. If it can't find them, give the addresses from your provider's help pages; leave one empty to keep looking for it.	MailCraft ищет ваши календари и контакты на сервере почтового провайдера. Если их не удаётся найти, укажите адреса из справки провайдера; оставьте поле пустым, чтобы поиск продолжался.
 	No calendars were found at the address given: check it, and its sign-in	По указанному адресу календари не найдены: проверьте адрес и данные для входа
-	Password (kept: type to change it)	Пароль (сохранён: введите, чтобы изменить)
 	Some providers want an app password for calendars: make one in your account's settings there.	Некоторые провайдеры требуют для календарей пароль приложения: создайте его в настройках учётной записи у провайдера.
 	The calendar server has its own user name and password	У сервера календаря свои имя пользователя и пароль
 	Your provider's calendar server wasn't found: give its address	Сервер календаря вашего провайдера не найден: укажите его адрес
@@ -1327,8 +1322,7 @@ month	May	Май
 	Appearance	Оформление
 	Expand	Развернуть
 	Collapse	Свернуть
-	Sent To	Кому
-	Has Attachments	С вложениями
+	Sent to	Кому
 	To:	Кому:
 	Cc:	Копия:
 	Accent colour	Цвет акцента
@@ -1341,7 +1335,6 @@ month	May	Май
 	Only if your organisation's server refuses MailCraft: the name of a mail program it lets in.	Только если сервер вашей организации не пускает MailCraft: название почтовой программы, которую он пропускает.
 	Only letters, digits, spaces and punctuation, up to 256 characters.	Только буквы, цифры, пробелы и знаки препинания, не более 256 символов.
 	Orange	Оранжевый
-	Plain top bar	Простая верхняя панель
 	Minimize	Свернуть
 	Maximize	Развернуть
 	Restore	Восстановить
@@ -1357,6 +1350,9 @@ month	May	Май
 	The top bar in the panes' colours instead of the accent colour	Верхняя панель в цветах областей, а не в цвете акцента
 	Type a name to search your organisation's directory.	Введите имя для поиска в каталоге вашей организации.
 	User-Agent (optional)	User-Agent (необязательно)
+	Root folder path (optional)	Путь к корневой папке (необязательно)
+	Left empty: found by itself	Пусто — определяется само
+	Only if your folders show inside the Inbox: the folder your server keeps them in, such as INBOX.	Только если ваши папки показаны внутри папки «Входящие»: папка, в которой сервер их хранит, например INBOX.
 	Violet	Фиолетовый
 	Allow searching the directory…	Разрешить поиск в каталоге…
 	Microsoft asks in your browser; your mail's sign-in stays as it is	Microsoft спросит в браузере; вход в почту останется прежним
@@ -1413,8 +1409,6 @@ month	May	Май
 	Default signatures for {email}	Подписи по умолчанию для {email}
 	New signature	Новая подпись
 	No signatures yet	Подписей пока нет
-	New messages:	Новые сообщения:
-	Replies/forwards:	Ответы и пересылка:
 	Another signature has that name.	Подпись с таким именем уже есть.
 	Add to the list	Добавить в список
 	All categories…	Все категории…
@@ -1463,7 +1457,6 @@ month	May	Май
 	Online meetings	Онлайн-собрания
 	Join:	Присоединиться:
 	Access code:	Код доступа:
-	Access code	Код доступа
 	Remove online meeting	Убрать онлайн-собрание
 	Add online meeting	Добавить онлайн-собрание
 	Adds {room}: its link as the place, and how to join in the notes	Добавляет {room}: ссылку как место и в заметках — как присоединиться
@@ -1717,14 +1710,12 @@ month	May	Май
 	They come with their mail, or from a key file they gave you.	Они приходят вместе с их письмами или из файла ключа, который вам дали.
 	Import someone's key…	Импортировать чужой ключ…
 	Import OpenPGP key	Импортировать ключ OpenPGP
-	The passphrase {file} is locked with (none, if it has none):	Парольная фраза, которой защищён {file} (пусто, если её нет):
 	Its secret part is kept in the system's keychain, not in MailCraft's files; the passphrase isn't kept.	Секретная часть хранится в системной связке ключей, а не в файлах MailCraft; парольная фраза не сохраняется.
 	this account has no OpenPGP key to decrypt it with (File › Info › Security)	у этой учётной записи нет ключа OpenPGP для расшифровки (Файл › Сведения › Безопасность)
 	it can't be decrypted with your OpenPGP key	его нельзя расшифровать вашим ключом OpenPGP
 	your OpenPGP keys are used by the MailCraft desktop app, not in the browser	ваши ключи OpenPGP используются настольным приложением MailCraft, а не в браузере
 	Not sent yet: this is a draft.	Ещё не отправлено: это черновик.
 	Show web pictures unless a message looks suspicious	Показывать картинки из интернета, если письмо не выглядит подозрительным
-	Pictures load as a message opens, when your mail server confirmed who sent it and it isn't in Junk. The server each picture is on can see your IP address and when you opened it. Tracking pictures stay blocked	Картинки загружаются при открытии письма, если почтовый сервер подтвердил отправителя и письмо не в папке «Нежелательная почта». Сервер каждой картинки увидит ваш IP-адрес и время открытия. Картинки слежения остаются заблокированными
 	This message looks suspicious or its sender couldn't be confirmed, so its pictures stay hidden.	Это письмо выглядит подозрительным или его отправителя не удалось подтвердить, поэтому картинки скрыты.
 	These senders' pictures always load, even when a message looks suspicious:	Картинки от этих отправителей загружаются всегда, даже если письмо выглядит подозрительным:
 	Open a mail file	Открыть файл письма
@@ -1776,8 +1767,6 @@ nth	fourth	четвёртый
 nth	last	последний
 count	occurrences	повторений
 	Its pictures from the web aren't shown here. Go back to HTML code without changing it here, and they're kept.	Изображения из интернета здесь не показываются. Вернитесь к HTML-коду, ничего здесь не меняя, и они сохранятся.
-	Messages on a light background	Сообщения на светлом фоне
-	In the dark theme, messages keep the light page and colours they were written in	В тёмной теме сообщения сохраняют светлую страницу и цвета, в которых их написали
 	Show messages on a light background	Показывать сообщения на светлом фоне
 	Show messages on the dark background	Показывать сообщения на тёмном фоне
 	Copy picture	Копировать изображение
@@ -1830,12 +1819,10 @@ count	occurrences	повторений
 	On the server: {account}	На сервере: {account}
 	The server runs these on new mail, even while MailCraft is closed.	Сервер применяет их к новой почте, даже когда MailCraft закрыт.
 	Reading the rules on the server…	Чтение правил с сервера…
-	Outlook keeps its own copy of these rules. Changing them here removes it, with Outlook's rules that are turned off or run only on its computer.	Outlook хранит собственную копию этих правил. Если изменить их здесь, эта копия будет удалена вместе с правилами Outlook, которые выключены или работают только на его компьютере.
-	Change them here anyway	Всё равно изменить здесь
 	New rule on the server…	Новое правило на сервере…
 	Made in another program: it can be turned on or off, moved or deleted here	Создано в другой программе: здесь его можно включить или выключить, переместить или удалить
 	The server can't run this rule as it is	Сервер не может выполнить это правило в таком виде
-	Undo Send	Отмена отправки
+	Undo send	Отмена отправки
 	A message you send waits this long in the Outbox, with Undo, before it goes.	Отправленное письмо ждёт столько в папке «Исходящие», с кнопкой «Отменить», прежде чем уйти.
 	Sending · {n} s	Отправка · {n} с
 	Sending {count} messages · {n} s	Отправка писем: {count} · {n} с
@@ -1884,6 +1871,8 @@ count	occurrences	повторений
 	Default font	Шрифт по умолчанию
 	Font for new messages	Шрифт новых сообщений
 	New messages, replies and forwards are written in it. Text you set a font on keeps its own.	Новые сообщения, ответы и пересылки пишутся этим шрифтом. Текст, которому вы задали шрифт, сохраняет свой.
+	Font size for new messages	Размер шрифта новых сообщений
+	New messages, replies and forwards are written in it. Text you set a size on keeps its own.	Новые сообщения, ответы и пересылки пишутся этим размером шрифта. Текст, которому вы задали размер, сохраняет свой.
 	Clean up old items	Очистить старые элементы
 	Clean up old items…	Очистить старые элементы…
 	Move old mail to an archive file on this computer, out of the mailbox.	Перенести старую почту из почтового ящика в файл архива на этом компьютере.
@@ -1902,8 +1891,7 @@ count	occurrences	повторений
 	Show the archive file in the folder list	Показывать файл архива в списке папок
 	For folders without settings of their own	Для папок без собственных параметров
 	Apply these settings to all folders now	Применить эти параметры ко всем папкам сейчас
-	Folders with settings of their own follow these instead.	Папки с собственными параметрами будут следовать этим.
-	It's been {days} days: archive old mail now, as AutoArchive is set to?	Прошло {days} дн.: заархивировать старую почту сейчас, как настроена автоархивация?
+	Folders with settings of their own follow these instead	Папки с собственными параметрами будут следовать этим
 	Archive now	Архивировать сейчас
 	Off: old mail stays where it is until you clean it up.	Выключено: старая почта остаётся на месте, пока вы её не уберёте.
 	Every {days} days, old mail is archived by each folder's settings.	Каждые {days} дн. старая почта архивируется по параметрам каждой папки.
@@ -1958,3 +1946,962 @@ count	occurrences	повторений
 	{h} h	{h} ч
 	Notify of mail in Other too	Уведомлять и о почте в «Другие»
 	Off, only mail that goes to Focused is announced	Если выключено, уведомления только о почте, попадающей в «Важные»
+	Copy link	Копировать ссылку
+	Add people…	Добавить людей…
+	Add people to the group	Добавить людей в группу
+	Department	Отдел
+	Only work hours	Только рабочие часы
+	Add reminder	Добавить напоминание
+	Remove reminder	Удалить напоминание
+	Recorded in your calendar.	Записано в календарь.
+	Record guests' answers to your meetings as they arrive	Записывать ответы гостей на ваши встречи при получении
+	One from someone not on the guest list, or to an earlier version, waits for Record the answer	Ответ от того, кого нет в списке гостей, или на прежнюю версию ждёт кнопки «Записать ответ»
+	Check names	Проверить имена
+	Ctrl+K in To, Cc or Bcc	Ctrl+K в полях «Кому», «Копия» или «Скрытая копия»
+	No one found for {names}	Никто не найден для {names}
+	Still looking up {names} in the directory	{names} ещё ищется в каталоге
+	More than one person could be “{typed}”. Pick the one you meant:	«{typed}» может означать несколько человек. Выберите нужного:
+	Applies to	Применяется к
+	Mail that arrives	Входящей почте
+	Mail you send	Почте, которую вы отправляете
+	Run it now on the mail already in Sent	Применить сейчас к почте в «Отправленных»
+	If mail you send {condition}: {action}	Если отправляемое письмо {condition}: {action}
+	Run every rule that's on, on the mail already in the Inbox (and in Sent, for mail you send)	Выполняет все включённые правила для писем, которые уже во «Входящих» (и в «Отправленных» — для отправляемой почты)
+	Accept proposal	Принять предложение
+	Decline proposal	Отклонить предложение
+	Propose new time	Предложить новое время
+	Send proposal	Отправить предложение
+	Start	Начало
+	End	Окончание
+	The organizer declined your proposed time: the meeting stays as it was.	Организатор отклонил предложенное вами время: встреча остаётся как была.
+	Your answer	Ваш ответ
+	{name} proposes a new time: {when}	{name} предлагает новое время: {when}
+	Forward meeting	Переслать встречу
+	Invitations in the Inbox	Приглашения во «Входящих»
+	Invitations in the Inbox…	Приглашения во «Входящих»…
+	Meetings waiting for your answer that your calendar doesn't have yet. Those you tick go in unanswered.	Встречи, ждущие вашего ответа, которых ещё нет в календаре. Отмеченные добавляются без ответа.
+	None: every invitation in the Inbox is in your calendar or answered.	Нет: каждое приглашение во «Входящих» есть в календаре или на него ответили.
+	Put in calendar	Добавить в календарь
+	Still reading {n} messages…	Ещё читается сообщений: {n}…
+	Sort by	Сортировка
+	First name	Имя
+	Last name	Фамилия
+	Open a repeating event	Открыть повторяющееся событие
+	Open this occurrence	Открыть это повторение
+	Open the series	Открыть всю серию
+	Changes apply to this occurrence alone.	Изменения применяются только к этому повторению.
+	Your other filters on the server (“{name}”) run first, and are left as they are.	Ваши другие фильтры на сервере («{name}») выполняются первыми и остаются как есть.
+	Found: {url}	Найдено: {url}
+	Task list	Список задач
+	Task lists	Списки задач
+	All task lists	Все списки задач
+	This task is in a task list that can't be changed here.	Эта задача находится в списке задач, который здесь изменить нельзя.
+	Occurrences of this task were changed on their own elsewhere: change it there.	Отдельные повторения этой задачи изменены в другом месте: измените её там.
+	Everything with them…	Всё с этим человеком…
+	Everything with sender…	Всё с отправителем…
+	Everything with them	Всё с этим человеком
+	Search within everything with them	Поиск во всём, что связано с этим человеком
+	Mail ({n})	Почта ({n})
+	Files ({n})	Вложения ({n})
+	Meetings ({n})	Встречи ({n})
+	Links ({n})	Ссылки ({n})
+	People ({n})	Люди ({n})
+	Nothing here.	Здесь ничего нет.
+	Nothing here matches the search.	Здесь ничего не соответствует поиску.
+	Files and links come from the mail on this computer: {n} of these messages aren't downloaded.	Вложения и ссылки взяты из почты на этом компьютере: не загружено сообщений: {n}.
+	Only the newest of the mail with them is shown.	Показана только самая новая почта с этим человеком.
+	In their signature	В подписи
+	Add to their contact…	Добавить в контакт…
+	Open the newest	Открыть самое новое
+	Open (they sent it)	Открыть (отправлено этим человеком)
+	They organise it	Организует этот человек
+	They're invited	Этот человек приглашён
+	{n} messages	Сообщений: {n}
+	One message	Одно сообщение
+	Overview	Обзор
+	Show all	Показать всё
+	Find someone by name or address	Найти человека по имени или адресу
+	Delegate	Делегировать
+	Delegate meeting	Делегировать встречу
+	Delegate…	Делегировать…
+	Delegated	Делегировано
+	Invite…	Пригласить…
+	Name <address>	Имя <адрес>
+	Pick guests from the address book	Выбрать гостей в адресной книге
+	Someone else goes in your place: they get the invitation to answer, and the organizer is told.	Вместо вас пойдёт другой человек: он получит приглашение, чтобы ответить на него, а организатор будет уведомлён.
+	The whole series	Всю серию
+	This occurrence	Это повторение
+	Who goes instead of you	Кто пойдёт вместо вас
+	Who is “{name}”?	Кто такой «{name}»?
+	You asked {name} to go in your place.	Вы попросили {name} пойти вместо вас.
+	{name} asked you to go in their place.	{name} просит вас пойти вместо него или неё.
+	{name} asked {delegate} to go in their place.	{name} просит {delegate} пойти вместо него или неё.
+	{name} (delegated to {delegate})	{name} (делегировано: {delegate})
+	AI agents	ИИ-агенты
+	Add MailCraft's MCP server to it: the command mailcraft-cli with the argument mcp	Добавьте в него MCP-сервер MailCraft: команду mailcraft-cli с аргументом mcp
+	Agents run this command from now on without asking	Агенты теперь выполняют эту команду без вопроса
+	Allow	Разрешить
+	Always allow	Разрешать всегда
+	An AI agent asks	ИИ-агент спрашивает
+	An AI agent wants to: {command}	ИИ-агент хочет: {command}
+	An AI assistant on this computer (Claude Desktop, Claude Code…) reads your mail, calendar, tasks and people through MailCraft's MCP server, and asks here before each command it wants to run. Off, it reaches nothing.	ИИ-помощник на этом компьютере (Claude Desktop, Claude Code…) читает вашу почту, календарь, задачи и контакты через MCP-сервер MailCraft и спрашивает здесь перед каждой командой, которую хочет выполнить. Когда выключено, он ни к чему не имеет доступа.
+	Commands agents run without asking first	Команды, которые агенты выполняют без вопроса
+	Connect an assistant	Подключить помощника
+	Deny	Запретить
+	Forget	Забыть
+	Let AI agents use MailCraft	Разрешить ИИ-агентам использовать MailCraft
+	Nothing yet	Пока ничего
+	Run without asking	Выполнять без вопроса
+	What AI agents did	Что сделали ИИ-агенты
+	{n} more waiting	Ещё ждут: {n}
+	Looked, changed nothing	Просмотрено, ничего не изменено
+	Ran	Выполнено
+	You didn't allow it	Вы не разрешили
+	Didn't run: {why}	Не выполнено: {why}
+	Let AI agents ask to run commands	Разрешить ИИ-агентам просить выполнить команды
+	Accounts AI agents read	Учётные записи, которые читают ИИ-агенты
+	One turned off is left out of all they read, and they can't take pictures of the window	Выключенная учётная запись не попадает ни во что, что они читают, и они не могут делать снимки окна
+	… and {n} more characters	… и ещё {n} символов
+	A copy installed from MailCraft's releases looks for a newer one and installs it as it closes	Копия, установленная из выпусков MailCraft, ищет более новую и устанавливает её при закрытии
+	A notice under every message sent	Примечание под каждым отправленным сообщением
+	Accounts of {domains} only	Только учётные записи {domains}
+	Encrypted connections only	Только зашифрованные подключения
+	Locked	Заблокировано
+	No certificate trusted by hand	Никаких сертификатов, отмеченных как надёжные вручную
+	Not taken	Не принято
+	Office	Офис
+	Questions	Вопросы
+	Read from	Прочитано из
+	Releases only	Только выпуски
+	Set by your organisation	Задано вашей организацией
+	Set up for {organisation}	Настроено для {organisation}
+	Update MailCraft by itself	Обновлять MailCraft самостоятельно
+	Your details for its signature	Ваши данные для её подписи
+	Your organisation	Ваша организация
+	Your organisation doesn't allow trusting a certificate by hand.	Ваша организация не разрешает доверять сертификату вручную.
+	Your organisation set up MailCraft on this computer. What it locked, you can't change.	Ваша организация настроила MailCraft на этом компьютере. То, что она заблокировала, изменить нельзя.
+	Text size	Размер текста
+	Everything in the window, larger or smaller. Ctrl and + or − change it too, and Ctrl+0 puts it back.	Всё в окне крупнее или мельче. Его меняют и Ctrl с + или −, а Ctrl+0 возвращает прежний.
+	Text size: {percent}%	Размер текста: {percent}%
+	{percent}%	{percent}%
+	A table, as it will be sent. Backspace after it takes it out.	Таблица в том виде, в каком она будет отправлена. Backspace сразу после неё удаляет её.
+	Attach messages	Вложить письма
+	Attach 1 message	Вложить 1 письмо
+	Attach {n} messages	Вложить письма: {n}
+	Move to To	Переместить в «Кому»
+	Move to Cc	Переместить в «Копия»
+	Move to Bcc	Переместить в «Скрытая копия»
+	Copy addresses	Копировать адреса
+	Mailing list:	Список рассылки:
+	Unsubscribe	Отписаться
+	Show the message in its folder	Показать письмо в его папке
+	Buttons on a message in the list	Кнопки на письме в списке
+	Shown when the pointer is over a message, up to {n}.	Видны при наведении указателя на письмо, не больше {n}.
+	Mark read or unread	Отметить как прочитанное или непрочитанное
+	Choose a date…	Выбрать дату…
+	Pick a time in the future.	Выберите время в будущем.
+	In 1 minute	Через 1 минуту
+	In 1 day	Через 1 день
+	Proposal accepted: the meeting is at {when} now.	Предложение принято: встреча теперь {when}.
+	Invitation: {summary}	Приглашение: {summary}
+	Updated: {summary}	Обновлено: {summary}
+	Cancelled: {summary}	Отменено: {summary}
+	Cancelled: {summary} ({when})	Отменено: {summary} ({when})
+	{summary} has been cancelled.	Встреча «{summary}» отменена.
+	{summary} on {when} has been cancelled.	Встреча «{summary}» ({when}) отменена.
+	When: {when}	Когда: {when}
+	Where: {place}	Где: {place}
+	Fwd: {summary}	Пересл.: {summary}
+	{who} forwarded you this meeting, organized by {organizer}.	{who} пересылает вам эту встречу. Организатор: {organizer}.
+	{who} asked you to go to this meeting in their place. It's organized by {organizer}.	{who} просит вас пойти на эту встречу вместо себя. Организатор: {organizer}.
+	Accepted: {summary}	Принято: {summary}
+	Tentative: {summary}	Под вопросом: {summary}
+	Declined: {summary}	Отклонено: {summary}
+	Delegated: {summary}	Делегировано: {summary}
+	{who} accepted the invitation to {summary}.	{who}: приглашение на «{summary}» принято.
+	{who} tentatively accepted the invitation to {summary}.	{who}: приглашение на «{summary}» принято под вопросом.
+	{who} declined the invitation to {summary}.	{who}: приглашение на «{summary}» отклонено.
+	{who} asked {delegate} to go to {summary} in their place.	{who}: вместо себя на «{summary}» пойдёт {delegate}.
+	New time proposed: {summary}	Предложено новое время: {summary}
+	{who} proposes a new time for {summary}: {when}.	{who} предлагает новое время для «{summary}»: {when}.
+	New time declined: {summary}	Новое время отклонено: {summary}
+	The proposed new time for {summary} was declined. The meeting stays as it was.	Предложенное новое время для «{summary}» отклонено. Встреча остаётся без изменений.
+	Cancel meeting	Отменить встречу
+	Cancel this occurrence	Отменить это повторение
+	Send cancellation	Отправить отмену
+	Delete without sending	Удалить без отправки
+	Message to your guests	Сообщение участникам
+	Your guests are sent a cancellation. Add a message to them, if you like.	Участники получат уведомление об отмене. При желании добавьте для них сообщение.
+	MailCraft's automatic replies and rules on the server aren't running: another program made its own filters (“{name}”) the ones that run.	Автоответы и правила MailCraft на сервере не выполняются: другая программа сделала выполняемыми свои фильтры («{name}»).
+	Off: another program's filters (“{name}”) run in place of MailCraft's	Выключены: вместо фильтров MailCraft выполняются фильтры другой программы («{name}»)
+	On, sent by your other filters on the server (“{name}”)	Включены, их отправляют ваши другие фильтры на сервере («{name}»)
+	Run my rules again	Снова запустить мои правила
+	These are the replies your other filters on the server (“{name}”) send: change them in the program that made them. MailCraft's can be on only while those are off: the server sends one reply.	Эти автоответы отправляют ваши другие фильтры на сервере («{name}»): измените их в программе, которая их создала. Автоответы MailCraft можно включить, только пока эти выключены: сервер отправляет один ответ.
+	These rules aren't running: another program made its own filters the ones that run. Run them again here, with that program's.	Эти правила не выполняются: другая программа сделала выполняемыми свои фильтры. Запустите их здесь снова вместе с фильтрами той программы.
+	Account: {email}	Учётная запись: {email}
+	Details	Подробности
+	Event: “{name}”, {when}	Событие: «{name}», {when}
+	Message: “{subject}”, from {from}	Сообщение: «{subject}», от {from}
+	Task: “{name}”	Задача: «{name}»
+	This occurrence: {when}	Это повторение: {when}
+	To: {who}	Кому: {who}
+	Asking their server…	Запрос к их серверу…
+	Click a time to move the meeting there	Щёлкните время, чтобы перенести туда встречу
+	Hide Scheduling Assistant	Скрыть помощника планирования
+	Scheduling Assistant	Помощник планирования
+	The next time you and your guests are all free	Ближайшее время, когда вы и все участники свободны
+	Their times can't be had: {why}	Их время недоступно: {why}
+	You	Вы
+	{free} of {all} free	Свободны: {free} из {all}
+	Pictures from the web weren't loaded.	Изображения из интернета не загружены.
+	(The rest of the message didn't fit in this document.)	(Остальная часть сообщения не поместилась в этот документ.)
+	Attach files	Вложить файлы
+	Save as	Сохранить как
+	Save attachments to	Сохранить вложения в
+	Trust a certificate file	Доверять файлу сертификата
+	Import categories	Импорт категорий
+	Open mail file	Открыть файл письма
+	Insert pictures	Вставить изображения
+	All files	Все файлы
+	Certificate with its key	Сертификат с ключом
+	Certificate	Сертификат
+	Mail files	Файлы писем
+	MailCraft categories	Категории MailCraft
+	MailCraft data files	Файлы данных MailCraft
+	MailCraft rules	Правила MailCraft
+	OpenPGP key	Ключ OpenPGP
+	Outlook data files	Файлы данных Outlook
+	PDF document	Документ PDF
+	Contact card	Карточка контакта
+	Web page	Веб-страница
+	{ext} file	Файл {ext}
+	Mailing list (List-Id) contains	Список рассылки (List-Id) содержит
+	is from the list “{text}”	из рассылки «{text}»
+	Create event	Создать событие
+	Create task	Создать задачу
+	New task list	Новый список задач
+	Task list name	Название списка задач
+	New task list…	Новый список задач…
+	Reminders over other apps' windows	Напоминания поверх окон других приложений
+	The Reminders window comes up over the app you're working in, without taking the keyboard from it.	Окно напоминаний появляется поверх приложения, в котором вы работаете, не забирая у него клавиатуру.
+	Above a message: its tracking pictures, links that report clicks, and text it hides from you	Над сообщением: его следящие изображения, ссылки, сообщающие о переходах, и скрытый от вас текст
+	Ask	Спрашивать
+	Notes about tracking and hidden text	Заметки о слежении и скрытом тексте
+	Show web pictures	Показывать изображения из интернета
+	This message is in Junk Email or its sender is blocked, so its pictures stay hidden.	Это сообщение в папке «Нежелательная почта» или его отправитель заблокирован, поэтому изображения остаются скрытыми.
+	Unless suspicious	Если не подозрительное
+	Unless suspicious: when your mail server confirmed who sent a message. Always: every message but those in Junk and from blocked senders. The server each picture is on can see your IP address and when you opened it; tracking pictures stay blocked	Если не подозрительное: когда почтовый сервер подтвердил, кто отправил сообщение. Всегда: все сообщения, кроме находящихся в нежелательной почте и от заблокированных отправителей. Сервер, на котором лежит изображение, видит ваш IP-адрес и время открытия сообщения; следящие изображения по-прежнему блокируются
+	For mail to	Для почты на
+	Every account	Все учётные записи
+	Mark as read in the reading pane	Помечать прочитанным в области чтения
+	Turned off for a folder it's in	Отключено для папки, в которую она входит
+	Not in {folders}: a folder's right-click menu turns it off and on.	Кроме: {folders}. Это отключается и включается в контекстном меню папки.
+	“{name}” deleted.	«{name}» удалено.
+	Writing	Написание
+	Privacy and safety	Конфиденциальность и безопасность
+	Find a setting	Найти параметр
+	No setting matches that.	Нет подходящих параметров.
+	Search mail	Поиск в почте
+	Old mail is being archived already: wait until that's done.	Старая почта уже архивируется: дождитесь окончания.
+	no access	нет доступа
+	already open	уже открыто
+	1 message moved to Deleted Items	1 сообщение перемещено в «Удалённые»
+	{n} messages moved to Deleted Items	Перемещено в «Удалённые» сообщений: {n}
+	“{folder}” moved to Deleted Items	«{folder}» перемещена в «Удалённые»
+	Found the server settings for {domain}.	Найдены настройки сервера для {domain}.
+	Outgoing server's user name	Имя пользователя сервера исходящей почты
+	Outgoing server's password	Пароль сервера исходящей почты
+	Saved: type to replace it	Сохранён: введите новый, чтобы заменить
+	Show the password	Показать пароль
+	Hide the password	Скрыть пароль
+	Purple	Фиолетовый
+	Keyword on the server: {keyword}	Ключевое слово на сервере: {keyword}
+	A rule files, flags or answers mail as it arrives. New rule… makes one.	Правило раскладывает, помечает флажком или отвечает на почту при её получении. «Новое правило…» создаёт его.
+	Use this address	Использовать этот адрес
+	Not now	Не сейчас
+	AutoArchive is due: archive old mail now, as it's set to?	Пора выполнить автоархивацию: архивировать старую почту сейчас, как настроено?
+	Passphrase	Парольная фраза
+	Leave it empty if {file} has none.	Оставьте пустым, если у {file} её нет.
+	Card module	Модуль карты
+	Card PIN	PIN-код карты
+	The one your card came with. OpenSC's works with most cards.	Тот, что поставляется с картой. Модуль OpenSC работает с большинством карт.
+	No email certificates were found in Windows' Personal store.	В личном хранилище Windows нет сертификатов для почты.
+	No email certificates were found in the Keychain.	В связке ключей нет сертификатов для почты.
+	Install the one your organisation or certificate authority gave you in Windows, or import its file under Security in File › Options.	Установите в Windows сертификат от вашей организации или центра сертификации либо импортируйте его файл в разделе «Безопасность» в Файл › Параметры.
+	Add the one your organisation or certificate authority gave you to the Keychain, or import its file under Security in File › Options.	Добавьте в связку ключей сертификат от вашей организации или центра сертификации либо импортируйте его файл в разделе «Безопасность» в Файл › Параметры.
+	No certificate with its key was found on the card.	На карте нет сертификата с ключом.
+	Check the card is in its reader and the module is the one it came with.	Проверьте, что карта вставлена в считыватель и модуль тот, что шёл с ней.
+	Choose the file old mail goes to, or to delete it.	Выберите файл для старой почты или выберите её удаление.
+	Find someone	Найти человека
+	New messages	Новые сообщения
+	Replies and forwards	Ответы и пересылки
+	More formatting	Другое форматирование
+	Follow up · Due today	К исполнению · Срок — сегодня
+	Follow up · Due {date}	К исполнению · Срок — {date}
+	Follow up · Overdue: it was due {date}	К исполнению · Просрочено: срок был {date}
+	Completed on {date}	Выполнено {date}
+	Add recipients	Добавьте получателей
+	Add guests	Добавьте участников
+	Close the To-Do Bar	Закрыть панель дел
+	Take it off	Снять
+	Name and work	Имя и работа
+	More	Дополнительно
+	Add email	Добавить адрес почты
+	Add phone	Добавить телефон
+	Marked as read	Отмечать как прочитанное
+	As soon as it's shown	Сразу при показе
+	{n} seconds after it's shown	Через {n} с после показа
+	Messages kept from each folder	Сообщений хранить из каждой папки
+	Messages downloaded in full to read offline	Сообщений загружать полностью для чтения офлайн
+	Keep messages light in the dark theme	Оставлять сообщения светлыми в тёмной теме
+	Top bar in the panes' colours	Верхняя панель в цветах областей
+	Use a certificate on this computer	Использовать сертификат на этом компьютере
+	How MailCraft works	Как работает MailCraft
+	No rules yet: make one in Rules, on the Home tab.	Правил пока нет: создайте правило в разделе «Правила» на вкладке «Главная».
+	Open data file…	Открыть файл данных…
+	Open message file…	Открыть файл сообщения…
+	Open on GitHub	Открыть на GitHub
+	Outlook or MailCraft data file	Файл данных Outlook или MailCraft
+	Saved message (.eml or .msg)	Сохранённое сообщение (.eml или .msg)
+	Signing and encrypting mail: S/MIME certificates and OpenPGP keys	Подпись и шифрование почты: сертификаты S/MIME и ключи OpenPGP
+	Updates	Обновления
+	Access code (optional)	Код доступа (необязательно)
+	Add a meeting room	Добавить комнату для встреч
+	Add a room	Добавить комнату
+	Add room…	Добавить комнату…
+	That isn't a meeting link: paste the room's https:// address.	Это не ссылка на встречу: вставьте адрес комнаты, начинающийся с https://.
+	That isn't a server's name, such as jitsi.example.org.	Это не имя сервера, например jitsi.example.org.
+	Type an address (name@example.com) or a domain (@example.com).	Введите адрес (name@example.com) или домен (@example.com).
+	Activity	Активность
+	Mail isn't sent or received until you go online	Почта не отправляется и не принимается, пока вы не подключитесь
+	Go online	Подключиться
+	Couldn't connect	Не удалось подключиться
+	It installs when you close MailCraft, or now as it restarts	Оно установится при закрытии MailCraft или сейчас, при перезапуске
+	Exporting {account} to {file}	Экспорт {account} в {file}
+	Deleting old mail	Удаление старой почты
+	Archiving old mail to {file}	Архивация старой почты в {file}
+	Making your mail searchable	Подготовка почты к поиску
+	{n} messages so far	Пока сообщений: {n}
+	Needs you	Требует внимания
+	Recent	Недавнее
+	Nothing's going on in the background	В фоне ничего не выполняется
+	Compose messages in HTML	Создавать сообщения в формате HTML
+	Messages go as HTML even with nothing formatted, so a signature your mail server adds keeps its formatting.	Сообщения отправляются в HTML даже без оформления, поэтому подпись, которую добавляет почтовый сервер, сохраняет своё оформление.
+	Put a line above signatures	Добавлять строку над подписью
+	Signatures start with the “-- ” line that tells mail programs where one begins.	Подпись начинается со строки «-- », по которой почтовые программы узнают, где она начинается.
+	Play a sound	Воспроизводить звук
+	The system's new mail sound, which its sound settings can change	Системный звук новой почты; его можно изменить в настройках звука
+	It says inside that it's from {claimed}, but no signature confirms that.	Внутри указано, что письмо от {claimed}, но ни одна подпись этого не подтверждает.
+	It's shown as from the address its mail server took it from. Be careful with what it asks.	Письмо показано как отправленное с адреса, с которого его принял почтовый сервер. Будьте осторожны с тем, о чём оно просит.
+	Rules turned off in Outlook, or run only on its computer, are in Outlook's own copy of the rules, and aren't listed here.	Правила, выключенные в Outlook или выполняемые только на его компьютере, хранятся в собственной копии правил Outlook и здесь не показаны.
+	Change the rules on the server?	Изменить правила на сервере?
+	Outlook keeps its own copy of these rules. Changing them here removes it, and with it the rules Outlook keeps turned off or runs only on its computer. This can't be undone.	Outlook хранит собственную копию этих правил. Если изменить их здесь, эта копия будет удалена, а вместе с ней и правила, которые в Outlook выключены или выполняются только на его компьютере. Это нельзя отменить.
+	Change the rules	Изменить правила
+	Expand group	Развернуть группу
+	Group of {n} people	Группа: {n} чел.
+	Don't answer	Не отвечать
+	Colour	Цвет
+	Next 7 days	Следующие 7 дней
+	No category	Без категории
+	{done} of {total} subtasks done	Выполнено подзадач: {done} из {total}
+	Open the message	Открыть письмо
+	Flag it in Sent Items to follow up: a reply to it marks it complete	Пометить в «Отправленных» к исполнению: ответ на него отмечает его как выполненное
+	The mail sent to follow up couldn't be read: a reply to it won't mark it complete	Не удалось прочитать отправленную почту к исполнению: ответ на неё не отметит её как выполненную
+	Rooms…	Помещения…
+	The meeting rooms and equipment your server lists	Переговорные комнаты и оборудование, которые предлагает ваш сервер
+	Finding rooms…	Поиск помещений…
+	Rooms can't be listed: {why}	Не удаётся получить список помещений: {why}
+	Your server lists no rooms	Ваш сервер не предлагает помещений
+	{name} (equipment)	{name} (оборудование)
+	It's formatted on your server: changing its words here saves it as plain text.	На сервере он отформатирован: если изменить здесь его текст, он сохранится как обычный текст.
+	Only between these times	Только в этот период
+	the replies stop before they start	ответы заканчиваются раньше, чем начинаются
+	Each sender gets one reply, not one for every message. They're kept on your mail server, so they work while this computer is off.	Каждый отправитель получает один ответ, а не по ответу на каждое письмо. Они хранятся на почтовом сервере и работают, даже когда этот компьютер выключен.
+	Mailing lists, bulk mail and mail sent automatically get no reply.	Рассылки, массовые письма и письма, отправленные автоматически, ответа не получают.
+	Your other filters on the server (“{name}”) send an automatic reply too. The server sends one at a time: with both on, it may send none and run none of your rules. Turn one of them off.	Ваши другие фильтры на сервере («{name}») тоже отправляют автоответ. Сервер отправляет только один: если включены оба, он может не отправить ни одного и не выполнить ни одного вашего правила. Отключите один из них.
+	On, and your other filters on the server (“{name}”) send one too: turn one of them off	Включены, и ваши другие фильтры на сервере («{name}») тоже отправляют ответ: отключите один из них
+	Automatic replies are on	Автоответы включены
+	Turn off	Отключить
+	{account}: until {when}	{account}: до {when}
+	Ended {when}	Закончились {when}
+	DD/MM/YYYY	ДД/ММ/ГГГГ
+	MM/DD/YYYY	ММ/ДД/ГГГГ
+	DD.MM.YYYY	ДД.ММ.ГГГГ
+	YYYY.MM.DD	ГГГГ.ММ.ДД
+	From:	От:
+	Sent:	Отправлено:
+	Subject:	Тема:
+	{n}% complete	Выполнено на {n}%
+	Sent to the printer	Отправлено на принтер
+	It couldn't be printed: {error}	Не удалось напечатать: {error}
+	As shown	Как на экране
+	As a list	Списком
+	Importance	Важность
+	Received	Получено
+	Reset column widths	Сбросить ширину столбцов
+	{column}, sorted ascending	{column}, по возрастанию
+	{column}, sorted descending	{column}, по убыванию
+	Saved {time}	Сохранено {time}
+	Save drafts as you write	Сохранять черновики во время написания
+	A message being written is saved in Drafts this often while it changes	Сообщение, которое вы пишете, сохраняется в «Черновики» с такой частотой, пока оно меняется
+	My templates	Мои шаблоны
+	No templates yet	Шаблонов пока нет
+	New template…	Новый шаблон…
+	New template from the selection…	Новый шаблон из выделенного…
+	Edit templates…	Изменить шаблоны…
+	New template	Новый шаблон
+	Template	Шаблон
+	Title	Название
+	Another template has that title.	Другой шаблон уже так называется.
+	Write the template's text, or paste it…	Напишите текст шаблона или вставьте его…
+	Formatted as in a message: bold, colours, lists and links are kept, pictures aren't	Форматируется как в сообщении: полужирный, цвета, списки и ссылки сохраняются, изображения — нет
+	Condition	Условие
+	Action	Действие
+	Remember on this computer	Запомнить на этом компьютере
+	Kept in this computer's system keychain, not in the MailCraft folder: on another computer, it's asked for again.	Хранится в системной связке ключей этого компьютера, а не в папке MailCraft: на другом компьютере он будет запрошен снова.
+	Nickname	Прозвище
+	Profession	Профессия
+	IM address	Адрес мессенджера
+	Anniversary	Годовщина
+	Middle name	Второе имя
+	Prefix	Префикс
+	Suffix	Суффикс
+	Add name details	Добавить подробности имени
+	Add web page	Добавить веб-страницу
+	Add IM address	Добавить адрес мессенджера
+	Web and IM	Веб и мессенджеры
+	{key}, waiting for the next key	{key}, ожидание следующей клавиши
+	Your keyboard shortcuts in {file} couldn't be read, so MailCraft's own are used: {error}	Не удалось прочитать ваши сочетания клавиш из {file}, поэтому действуют сочетания MailCraft: {error}
+	Some keys in {file} were left out: {keys}	Некоторые клавиши из {file} пропущены: {keys}
+	Ctrl+X	Ctrl+X
+	Ctrl+C	Ctrl+C
+	Ctrl+V	Ctrl+V
+	Ctrl+A	Ctrl+A
+	Ctrl+Shift+{n}	Ctrl+Shift+{n}
+	Ctrl+Space	Ctrl+Пробел
+	Ctrl+Shift+V	Ctrl+Shift+V
+	Services	Службы
+	Hide MailCraft	Скрыть MailCraft
+	Hide others	Скрыть остальные
+	Quit MailCraft	Завершить MailCraft
+	Redo	Повторить
+	Move left	Переместить влево
+	Move right	Переместить вправо
+	Reset column order	Сбросить порядок столбцов
+	Checkboxes	Флажки
+	Select this message	Выбрать это сообщение
+	Select none	Снять выделение
+	New data file	Новый файл данных
+	New data file…	Новый файл данных…
+	MailCraft data file	Файл данных MailCraft
+	MailCraft data file (.mailcraft)	Файл данных MailCraft (.mailcraft)
+	Make a data file	Создать файл данных
+	An empty data file on this computer: a mailbox of its own, with no server. Mail you move or copy into it is kept here, off the server.	Пустой файл данных на этом компьютере: отдельный почтовый ящик без сервера. Письма, которые вы перемещаете или копируете в него, хранятся здесь, а не на сервере.
+	Add picture…	Добавить изображение…
+	Change picture…	Изменить изображение…
+	Remove picture	Удалить изображение
+	{name} can't be a contact's picture: it isn't a picture MailCraft can read	{name} нельзя сделать изображением контакта: это не изображение, которое может прочитать MailCraft
+	{name} – Event	{name} – Событие
+	{name} – Task	{name} – Задача
+	{name} – Contact	{name} – Контакт
+	{email} needs its password	Для {email} нужен пароль
+	{email} needs you to sign in again	{email}: войдите снова
+	Previous message	Предыдущее сообщение
+	Next message	Следующее сообщение
+	Guests	Участники
+	Organizer	Организатор
+	{answer}: {n}	{answer}: {n}
+	Couldn't download the update: {error}	Не удалось скачать обновление: {error}
+	Calendar views	Представления календаря
+	People views	Представления людей
+	Customize toolbar	Настроить панель инструментов
+	Customize toolbar…	Настроить панель инструментов…
+	Its own buttons, in their own order	Исходные кнопки в исходном порядке
+	More buttons	Другие кнопки
+	No buttons on this toolbar. Add one from those below.	На этой панели инструментов нет кнопок. Добавьте одну из перечисленных ниже.
+	On the toolbar	На панели инструментов
+	Reset toolbar	Сбросить панель инструментов
+	The buttons each module's Home tab shows, and their order	Кнопки на вкладке «Главная» каждого модуля и их порядок
+	The buttons on the Home tab, in their order. Changes show at once.	Кнопки на вкладке «Главная» в их порядке. Изменения видны сразу.
+	The toolbar has its own buttons again.	На панели инструментов снова исходные кнопки.
+	Toolbar	Панель инструментов
+	“{name}” taken off the toolbar.	«{name}» убрано с панели инструментов.
+	{address} couldn't be opened: {error}	Не удалось открыть {address}: {error}
+	none of its folders could be opened: ask for Full Access to it	не удалось открыть ни одной папки: попросите полный доступ к ящику
+	you don't have access to it: ask for Full Access to it	у вас нет доступа к ящику: попросите полный доступ к нему
+	Microsoft refuses this mailbox: sign in again to approve reading the mailboxes you have access to, or ask for Full Access on it	Microsoft отказывает в доступе к этому ящику: войдите снова, чтобы разрешить чтение ящиков, к которым у вас есть доступ, или попросите полный доступ к нему
+	Use your mail service's server?	Использовать сервер вашей почтовой службы?
+	Trust a certificate made out to other names?	Доверять сертификату, выданному на другие имена?
+	The certificate {host} shows is made out to {names}, not to {host}. A mail service may run your domain's mail on servers of its own names, but someone between you and the server could show such a certificate too.	Сертификат, который показывает {host}, выдан на {names}, а не на {host}. Почтовая служба может обслуживать почту вашего домена на серверах со своими именами, но и кто-то между вами и сервером мог бы показать такой сертификат.
+	Your mail service gives {servers} for this, which the certificate is made out to. MailCraft can use that instead, checked as usual: nothing needs trusting.	Ваша почтовая служба указывает для этого {servers}, и сертификат выдан на это имя. MailCraft может использовать его вместо этого, с обычной проверкой: доверять ничему не нужно.
+	Use your mail service's server	Использовать сервер почтовой службы
+	Looking for your mail service's own servers…	Поиск собственных серверов вашей почтовой службы…
+	Trust it only if your mail service confirms its servers go by these names, or putting the name it gives in Server settings doesn't work.	Доверяйте ему, только если почтовая служба подтвердит, что её серверы носят эти имена, или если указанное ею имя не работает в настройках сервера.
+	Checking the settings…	Проверка параметров…
+	A server didn't answer as expected. Check the settings, or go on anyway: MailCraft keeps trying to connect.	Сервер ответил не так, как ожидалось. Проверьте параметры или продолжите всё равно: MailCraft будет и дальше пытаться подключиться.
+	Add anyway	Всё равно добавить
+	Save anyway	Всё равно сохранить
+	Mail can't be sent	Не удаётся отправить почту
+	Microsoft won't take mail to send from this account over SMTP: its organisation has turned that off	Microsoft не принимает почту для отправки с этой учётной записи по SMTP: организация это отключила
+	Microsoft Graph sends mail without SMTP, and brings the account's calendar and contacts too. The account starts again through it: its mail comes down from the server, and what's waiting in the Outbox is sent through it.	Microsoft Graph отправляет почту без SMTP и также подключает календарь и контакты учётной записи. Учётная запись начинается заново через него: почта загружается с сервера, а то, что ждёт в папке «Исходящие», отправляется через него.
+	Save as Search Folder…	Сохранить как папку поиска…
+	In the dark theme, messages you read and write stay on a light page, in their own colours	В тёмной теме сообщения, которые вы читаете и пишете, остаются на светлой странице, в своих цветах
+	Edit subject	Изменить тему
+	Remind me of attachments I mention	Напоминать о вложениях, которые я упоминаю
+	A message that says something is attached, such as “see attached”, asks before it's sent with nothing attached.	Сообщение, в котором упомянуто вложение, например «см. вложение», спрашивает перед отправкой, если ничего не вложено.
+	The message says “{word}”, but nothing is attached.	В сообщении написано «{word}», но ничего не вложено.
+	“{name}” is still open: save or close it first.	«{name}» ещё открыто: сначала сохраните или закройте его.
+	Finish or close the dialog open in the main window first.	Сначала завершите или закройте диалог, открытый в главном окне.
+	Finish or close the dialog open in the window of the message you're writing first.	Сначала завершите или закройте диалог, открытый в окне сообщения, которое вы пишете.
+	It was deleted since you opened it. Copy what you need, then close it.	Это удалено после того, как вы это открыли. Скопируйте нужное, затем закройте.
+	It was changed since you opened it. Save again to keep what's here instead.	Это изменено после того, как вы это открыли. Сохраните ещё раз, чтобы оставить то, что здесь.
+	Forward to	Переслать
+	Add to the subject	Добавить к теме
+	Each message is forwarded to them, then the rest is done.	Каждое сообщение пересылается им, затем выполняется остальное.
+	Expand/collapse defaults	Развёртывание и свёртывание по умолчанию
+	As last left	Как в прошлый раз
+	All expanded	Все развёрнуты
+	All collapsed	Все свёрнуты
+	Show fewer	Показать меньше
+	Send files from Word, Excel and other programs with MailCraft	Отправлять файлы из Word, Excel и других программ через MailCraft
+	Sending a file by email from them opens a new message here, with the file attached	При отправке файла по почте из этих программ здесь открывается новое письмо с вложенным файлом
+	Sending from other programs couldn't be changed: {error}	Не удалось изменить отправку из других программ: {error}
+	Keyboard shortcuts	Сочетания клавиш
+	Every key and what it does	Все клавиши и что они делают
+	Yours, from {file}	Ваши, из {file}
+	MailCraft's	Сочетания MailCraft
+	Flag / Unflag	Пометить / Снять пометку
+	First message	Первое сообщение
+	Last message	Последнее сообщение
+	A page down	На страницу вниз
+	A page up	На страницу вверх
+	Select the next message too	Выделить и следующее сообщение
+	Select the previous message too	Выделить и предыдущее сообщение
+	Select to the first message	Выделить до первого сообщения
+	Select to the last message	Выделить до последнего сообщения
+	Select a page down	Выделить страницу вниз
+	Select a page up	Выделить страницу вверх
+	Larger text	Текст крупнее
+	Smaller text	Текст мельче
+	Text at its own size	Текст обычного размера
+	“{name}” removed from Favorites	Убрано из избранного: «{name}»
+	Show week numbers	Показывать номера недель
+	The calendar of {email} isn't synced	Календарь {email} не синхронизируется
+	Show it here…	Показать здесь…
+	With an app password, Google lets mail apps read mail only, not the calendar. Its secret address shows it here, read-only: in Google Calendar's settings on the web, pick your calendar, then Integrate calendar, and copy the secret address in iCal format. Anyone who has that address can read the calendar.	С паролем приложения Google разрешает почтовым программам читать только почту, но не календарь. Закрытый адрес покажет его здесь, только для чтения: в настройках Google Календаря в браузере выберите свой календарь, затем «Интеграция календаря», и скопируйте закрытый адрес в формате iCal. Любой, у кого есть этот адрес, может читать календарь.
+	Open Google Calendar's settings	Открыть настройки Google Календаря
+	Meeting request	Приглашение на встречу
+	Meeting cancelled	Встреча отменена
+	Meeting response	Ответ на приглашение на встречу
+	When	Когда
+	You accepted	Вы приняли
+	You accepted tentatively	Вы под вопросом
+	You declined	Вы отклонили
+	You delegated it	Вы передали её другому
+	You haven't answered	Вы ещё не ответили
+	Change response	Изменить ответ
+	View series	Просмотреть ряд
+	Required	Обязательный
+	Optional	Необязательный
+	Room	Помещение
+	Equipment	Оборудование
+	Read receipts	Уведомления о прочтении
+	New messages, replies and forwards from these accounts ask for a read receipt. You can turn it off for one message as you write it.	Новые сообщения, ответы и пересылки с этих учётных записей запрашивают уведомление о прочтении. Для отдельного сообщения его можно отключить при написании.
+	First day of week	Первый день недели
+	Weeks start on it in the calendar and the lists	С этого дня начинаются недели в календаре и списках
+	Work time taken from your mailbox	Рабочее время взято из вашего почтового ящика
+	Work time taken from your calendar server	Рабочее время взято с вашего сервера календаря
+	Time zone	Часовой пояс
+	Your server's: the hours run past midnight in this computer's	Пояс сервера: в поясе этого компьютера часы переходят за полночь
+	Use this computer's time zone	Использовать часовой пояс этого компьютера
+	Different hours each day	Разные часы для каждого дня
+	Exchange gets the earliest start and the latest end; a calendar server, each day's hours	Exchange получает самое раннее начало и самый поздний конец, сервер календаря — часы каждого дня
+	1 item	1 элемент
+	{n} items	Элементов: {n}
+	{n} unread	Непрочитанных: {n}
+	{n} selected	Выбрано: {n}
+# A command's name, as the AI agents' window and Options › AI agents show it.
+	A message's own button in the list	Кнопка письма в списке
+	Add a meeting host	Добавить сервер собраний
+	Add account	Добавить учётную запись
+	Add message files to a folder	Добавить файлы писем в папку
+	Add or change an address	Добавить или изменить адрес
+	Add sender to contacts	Добавить отправителя в контакты
+	Address book to open with	Адресная книга при открытии
+	All inboxes	Все входящие
+	Allow searching the directory	Разрешить поиск в каталоге
+	Answer an invitation	Ответить на приглашение
+	Answer the invitation	Ответить на это приглашение
+	Arrange notes	Упорядочить заметки
+	Arrange tasks	Упорядочить задачи
+	Ask for read receipts	Запрашивать уведомления о прочтении
+	AutoArchive settings	Параметры автоархивации
+	Can it be encrypted?	Можно ли зашифровать?
+	Categories not in the list	Категории не из списка
+	Change view	Изменить вид
+	Check account settings	Проверить параметры учётной записи
+	Check for new mail every	Проверять новую почту каждые
+	Choose default signature	Выбрать подпись по умолчанию
+	Close shared calendar	Закрыть общий календарь
+	Close the message source	Закрыть исходный текст письма
+	Close the message window	Закрыть окно письма
+	Collapse or expand in the folder pane	Свернуть или развернуть в области папок
+	Collapse or expand the folder open	Свернуть или развернуть открытую папку
+	Commands agents run without asking	Команды, которые агенты выполняют без вопроса
+	Connect through Microsoft Graph	Подключиться через Microsoft Graph
+	Copy to	Копировать в
+	Customize Search Folder	Настроить папку поиска
+	Data file health	Состояние файла данных
+	Dates and times	Даты и время
+	Day, week or month	День, неделя или месяц
+	Delete Quick Step	Удалить быстрое действие
+	Delete a rule on the server	Удалить правило на сервере
+	Delete category	Удалить категорию
+	Delete contact	Удалить контакт
+	Delete event	Удалить событие
+	Delete folder	Удалить папку
+	Delete note	Удалить заметку
+	Delete rule	Удалить правило
+	Delete signature	Удалить подпись
+	Delete task	Удалить задачу
+	Delete template	Удалить шаблон
+	Desktop notifications	Уведомления на рабочем столе
+	Do a Quick Step	Выполнить быстрое действие
+	Don't show pictures from this sender	Не показывать изображения от этого отправителя
+	Edit a junk list	Изменить список нежелательной почты
+	Edit draft	Изменить черновик
+	Edit event	Изменить событие
+	Edit message	Изменить письмо
+	Edit note	Изменить заметку
+	Edit queued message	Изменить письмо в «Исходящих»
+	Edit task	Изменить задачу
+	Empty folder	Очистить папку
+	Events	События
+	Everything with this person	Всё, связанное с этим человеком
+	Export categories	Экспортировать категории
+	Find addresses on the server	Найти адреса на сервере
+	Find server settings	Найти параметры сервера
+	Focused / Other	Важные / Другие
+	Folder's AutoArchive settings	Параметры автоархивации папки
+	Forget someone's key	Забыть чужой ключ
+	Go to a date	Перейти к дате
+	Hide completed tasks	Скрыть выполненные задачи
+	Ignore conversation	Пропускать беседу
+	Import again	Импортировать снова
+	Import key	Импортировать ключ
+	Import someone's key	Импортировать чужой ключ
+	Import status	Ход импорта
+	Insert picture	Вставить изображение
+	Insert template	Вставить шаблон
+	Invitations into the calendar as tentative	Приглашения в календарь как предварительные
+	Junk Email options	Параметры нежелательной почты
+	Keep events on this computer	Хранить события на этом компьютере
+	Keep the messages being written	Сохранить письма, которые пишутся
+	List messages	Показать список писем
+	Look at a data file	Просмотреть файл данных
+	Mail, Calendar, People, Tasks or Notes	Почта, календарь, люди, задачи или заметки
+	MailCraft is idle	MailCraft бездействует
+	Make a room the default	Сделать комнату основной
+	Mark as read when opened	Отмечать прочитанными при открытии
+	Messages being written	Письма, которые пишутся
+	Messages on a light background	Сообщения на светлом фоне
+	Months in the side pane	Месяцы в боковой области
+	Move a rule on the server	Переместить правило на сервере
+	Move account	Переместить учётную запись
+	Move event	Переместить событие
+	Move events to the server's calendar	Переместить события в календарь на сервере
+	Move folder	Переместить папку
+	Move mailbox	Переместить почтовый ящик
+	Move to Focused	Переместить в «Важные»
+	Move to Other	Переместить в «Другие»
+	New messages in their own window	Новые письма в отдельном окне
+	Next folder	Следующая папка
+	Next free time for everyone	Следующее свободное время для всех
+	Next unread message	Следующее непрочитанное сообщение
+	Online only	Только в сети
+	Open Search Folder	Открыть папку поиска
+	Open attached message	Открыть вложенное письмо
+	Open message	Открыть письмо
+	Open progress on Send / Receive	Открывать ход отправки и получения
+	Open shared calendar	Открыть общий календарь
+	OpenPGP keys	Ключи OpenPGP
+	OpenPGP options	Параметры OpenPGP
+	People's OpenPGP keys	Ключи OpenPGP других людей
+	Pick a name	Выбрать имя
+	Picture size	Размер изображения
+	Pin / Unpin	Закрепить / Открепить
+	Plain text / Formatted	Обычный текст / С форматированием
+	Plain top bar	Простая верхняя панель
+	Play a sound with new mail notifications	Воспроизводить звук при уведомлении о новой почте
+	Preview attachment	Просмотреть вложение
+	Previous folder	Предыдущая папка
+	Previous unread message	Предыдущее непрочитанное сообщение
+	Put folder in place	Поставить папку на место
+	Put in the calendar	Внести в календарь
+	Quick Step 1	Быстрое действие 1
+	Quick Step 2	Быстрое действие 2
+	Quick Step 3	Быстрое действие 3
+	Quick Step 4	Быстрое действие 4
+	Quick Step 5	Быстрое действие 5
+	Quick Step 6	Быстрое действие 6
+	Quick Step 7	Быстрое действие 7
+	Quick Step 8	Быстрое действие 8
+	Quick Step 9	Быстрое действие 9
+	Quick Steps	Быстрые действия
+	Read / Unread	Прочитано / Не прочитано
+	Read message	Прочитать письмо
+	Reading pane options	Параметры области чтения
+	Record guests' answers as they arrive	Записывать ответы гостей при получении
+	Refresh address books	Обновить адресные книги
+	Refresh subscribed calendars	Обновить календари по подписке
+	Remember a search	Запомнить поиск
+	Reminders	Напоминания
+	Remove OpenPGP key	Удалить ключ OpenPGP
+	Remove a meeting host	Удалить сервер собраний
+	Remove a meeting room	Удалить комнату для встреч
+	Remove a shared mailbox	Удалить общий почтовый ящик
+	Remove a subscribed calendar	Удалить календарь по подписке
+	Remove an address	Удалить адрес
+	Remove attachment	Удалить вложение
+	Remove certificate	Удалить сертификат
+	Replace rules	Заменить правила
+	Replies and forwards in their own window	Ответы и пересылки в отдельном окне
+	Rooms	Помещения
+	Rules on the server	Правила на сервере
+	Run AutoArchive now	Выполнить автоархивацию сейчас
+	Run my rules on the server again	Снова запустить мои правила на сервере
+	Run rules now	Выполнить правила сейчас
+	Save a rule on the server	Сохранить правило на сервере
+	Save all attachments	Сохранить все вложения
+	Save as PDF	Сохранить как PDF
+	Save attachment	Сохранить вложение
+	Save calendar as PDF	Сохранить календарь как PDF
+	Save contact as PDF	Сохранить контакт как PDF
+	Save event as PDF	Сохранить событие как PDF
+	Save note's file	Сохранить файл заметки
+	Save people as PDF	Сохранить список людей как PDF
+	Save picture	Сохранить изображение
+	Save task as PDF	Сохранить задачу как PDF
+	Save tasks as PDF	Сохранить задачи как PDF
+	Save template	Сохранить шаблон
+	Scroll the message down	Прокрутить письмо вниз
+	Scroll the message up	Прокрутить письмо вверх
+	Search the calendar	Искать в календаре
+	Search the directory	Искать в каталоге
+	Select	Выбрать
+	Select to here	Выделить до этого места
+	Show All Inboxes in Favorites	Показывать «Все входящие» в избранном
+	Show All Sent in Favorites	Показывать «Все отправленные» в избранном
+	Show Favorites	Показывать «Избранное»
+	Show HTML formatted	Показывать HTML с форматированием
+	Show a task list	Показать список задач
+	Show as conversations	Показывать как беседы
+	Show more from the server	Показать ещё с сервера
+	Show or hide a calendar	Показать или скрыть календарь
+	Show or hide a calendar group	Показать или скрыть группу календарей
+	Show pictures from a sender	Показывать изображения от отправителя
+	Show sender addresses in the message list	Показывать адреса отправителей в списке сообщений
+	Show the signature's pictures	Показать изображения подписи
+	Sign and encrypt	Подписать и зашифровать
+	Sign in with the browser	Войти через браузер
+	Sign or encrypt new messages	Подписывать или шифровать новые письма
+	Start MailCraft with its window put away	Запускать MailCraft со скрытым окном
+	Stop importing	Остановить импорт
+	Stop trusting this certificate	Больше не доверять этому сертификату
+	Suggest recipients	Предлагать получателей
+	Switch to a message being written	Перейти к письму, которое пишется
+	Tag mail from outside the organisation	Помечать почту извне организации
+	The unread count on the notification area's icon	Число непрочитанных на значке в области уведомлений
+	Turn a rule on the server on or off	Включить или выключить правило на сервере
+	Turn automatic replies on or off	Включить или выключить автоответы
+	Unsnooze	Вернуть из отложенных
+	Update the calendar	Обновить календарь
+	Use the mail service's servers	Использовать серверы почтовой службы
+	Use this certificate	Использовать этот сертификат
+	Wait before sending, to undo Send	Ждать перед отправкой, чтобы её можно было отменить
+	What Ctrl+Enter does in a message	Что делает Ctrl+Enter в письме
+	Work time	Рабочее время
+	Write to a mailto: link	Написать по ссылке mailto:
+	Your details for your organisation's signature	Ваши данные для подписи организации
+	It's kept on this computer if you save it, and in Drafts only encrypted.	Если сохранить, оно останется на этом компьютере, а в черновиках — только зашифрованным.
+	{n} messages are being written. They're kept in Drafts if you save them; those to be encrypted on this computer, and in Drafts only encrypted.	Пишется сообщений: {n}. Если их сохранить, они останутся в черновиках; те, что нужно зашифровать, — на этом компьютере, а в черновиках — только зашифрованными.
+	The message is kept in Drafts, encrypted, if you save it.	Если сохранить, сообщение останется в черновиках зашифрованным.
+	The draft couldn't be encrypted, so it isn't saved on the server: it's kept on this computer, and the message stays open until its certificate or key can be used. A copy saved there before, or on its way, stays as it was.	Черновик не удалось зашифровать, поэтому он не сохраняется на сервере: он остаётся на этом компьютере, а сообщение остаётся открытым, пока его сертификатом или ключом нельзя будет воспользоваться. Копия, сохранённая там раньше или уже отправленная туда, остаётся как была.
+	This account has no certificate or OpenPGP key to encrypt the draft with, so it isn't saved on the server: it's kept on this computer. Set one up in File › Info › Security, or turn encryption off for this message. A copy saved there before, or on its way, stays as it was.	У этой учётной записи нет сертификата или ключа OpenPGP, чтобы зашифровать черновик, поэтому он не сохраняется на сервере: он остаётся на этом компьютере. Настройте его в разделе Файл › Сведения › Безопасность или отключите шифрование для этого сообщения. Копия, сохранённая там раньше или уже отправленная туда, остаётся как была.
+	With no certificate or key to encrypt it with, it isn't saved in Drafts: it's kept on this computer if you save it.	Без сертификата или ключа для шифрования оно не сохраняется в черновиках: если сохранить, оно останется на этом компьютере.
+	The draft couldn't be encrypted, so it isn't saved on the server, and this computer couldn't keep it either. The message stays open: don't close it until it's saved or sent, or encryption is turned off for it.	Черновик не удалось зашифровать, поэтому он не сохраняется на сервере, и этот компьютер тоже не смог его сохранить. Сообщение остаётся открытым: не закрывайте его, пока оно не будет сохранено или отправлено или пока для него не отключено шифрование.
+	Drafts an earlier version kept unencrypted, still held on this computer and not saved on the server: {n}. MailCraft opens as many as there's room for each time it starts, once those already open are saved, sent or thrown away. One that can't be read stays held.	Черновики, сохранённые прежней версией без шифрования, всё ещё удерживаются на этом компьютере и не сохранены на сервере: {n}. При каждом запуске MailCraft открывает столько, сколько помещается, когда уже открытые сохранены, отправлены или удалены. Черновик, который не удаётся прочитать, остаётся на удержании.
+	This account's certificate or OpenPGP key is still being set up, so the draft isn't saved on the server yet: it's kept on this computer. Save it again once it's ready. A copy saved there before, or on its way, stays as it was.	Сертификат или ключ OpenPGP этой учётной записи ещё настраивается, поэтому черновик пока не сохраняется на сервере: он хранится на этом компьютере. Сохраните его снова, когда всё будет готово. Копия, сохранённая там раньше или находящаяся в пути, остаётся как была.
+	From: {who}	От: {who}
+	Bcc: {names}	Скрытая копия: {names}
+	Subject: “{subject}”	Тема: «{subject}»
+	Files: {names}	Вложения: {names}
+	{server}, not encrypted	{server}, без шифрования
+	Incoming server: {server}	Сервер входящей почты: {server}
+	Outgoing server: {server}	Сервер исходящей почты: {server}
+	Signs in as: {user}	Вход от имени: {user}
+	Replies go to: {who}	Ответы приходят на: {who}
+	Sent no sooner than {when}	Отправится не раньше {when}
+	The message changed after you were asked. This is what Send sends now:	Сообщение изменилось после вопроса. Вот что «Отправить» отправит сейчас:
+	Forwards each message to: {who}	Пересылает каждое сообщение: {who}
+	Trusts certificate {fingerprint}	Доверяет сертификату {fingerprint}
+	Outgoing server signs in as: {user}	Сервер исходящей почты входит как: {user}
+	Sign-in: {method}	Вход: {method}
+	Outgoing server's sign-in: {method}	Вход на сервер исходящей почты: {method}
+	Account's address: {email}	Адрес учётной записи: {email}
+	What it acts on changed after you were asked. This is what it does now:	То, на что действует команда, изменилось после вопроса. Вот что она делает теперь:
+	Encrypted and signed	Зашифровано и подписано
+	Encrypted, not signed	Зашифровано, не подписано
+	Not encrypted, signed	Не зашифровано, подписано
+	Not encrypted or signed	Не зашифровано и не подписано
+	every account	всех учётных записей
+	Rule “{name}”, for {whose}: {what}	Правило «{name}» для {whose}: {what}
+	{rule} (turned off)	{rule} (выключено)
+	In place of every rule here:	Вместо всех правил здесь:
+	Rules from {path}	Правила из {path}
+	On the mail in the Inbox, and in Sent for rules for mail you send	К письмам во «Входящих», а для правил отправляемой почты — в «Отправленных»
+	On the messages in the list	К сообщениям в списке
+	Rule “{name}”	Правило «{name}»
+	Turned on	Включено
+	Turned off	Выключено
+	Moved up	Перемещено вверх
+	Moved down	Перемещено вниз
+	Deleted	Удалено
+	Encryption no longer follows who can receive it	Шифрование больше не зависит от того, кто может его получить
+	Changed: {rule}	Изменено: {rule}
+	New: {rule}	Новое: {rule}
+	Removed: {rule}	Удалено: {rule}
+	Rules as they are: {n}	Правила без изменений: {n}
+	Invitation: “{name}”, {when}, from {organizer}	Приглашение: «{name}», {when}, от {organizer}
+	Attachment: {name}	Вложение: {name}
+	Every attachment	Все вложения
+	File: {path}	Файл: {path}
+	Folder on this computer: {dir}	Папка на этом компьютере: {dir}
+	Folder: {folder}	Папка: {folder}
+	For good, not to Deleted Items	Навсегда, не в «Удаленные»
+	Was: {rule}	Было: {rule}
+	Outlook's own copy of these rules is removed, with its rules that are turned off or run only on its computer	Собственная копия этих правил в Outlook удаляется вместе с его отключенными правилами и теми, что работают только на его компьютере
+	The order of the rules changes	Порядок правил меняется
+	OpenPGP key for {addresses}	Ключ OpenPGP для {addresses}
+	And {count} more	И ещё {count}
+	Whole conversations, every message in each	Беседы целиком, каждое сообщение в каждой
+	Actions: {actions}	Действия: {actions}
+	Name: {name}	Имя: {name}
+	Calendar server: {url}	Сервер календарей: {url}
+	Contacts server: {url}	Сервер контактов: {url}
+	The account's mail password goes to them	Им отправляется пароль почты этой учётной записи
+	Address: {address}	Адрес: {address}
+	Signature: {name}	Подпись: {name}
+	Text: {text}	Текст: {text}
+	HTML: {code}	HTML: {code}
+	{name}: {value}	{name}: {value}
+	Mail is deleted from the POP server once it's downloaded	Почта удаляется с сервера POP после загрузки
+	Mail is deleted from the POP server {days} days after it's downloaded	Почта удаляется с сервера POP через {days} дн. после загрузки
+	A copy of mail stays on the POP server	Копия почты остаётся на сервере POP
+	Mail deleted here for good is deleted from the POP server	Почта, удалённая здесь навсегда, удаляется с сервера POP
+	Root folder: {folder}	Корневая папка: {folder}
+	Keeps none of its mail on this computer	Не хранит почту на этом компьютере
+	Keeps its mail on this computer	Хранит почту на этом компьютере
+	The password it has goes to {server}	Сохранённый пароль отправляется на {server}
+	The outgoing server's password it has goes to {server}	Сохранённый пароль сервера исходящей почты отправляется на {server}
+	New mail is written from it	Новые письма пишутся с этого адреса
+	Automatic replies turned on	Автоответы включаются
+	Automatic replies turned off	Автоответы выключаются
+	Reply: {text}	Ответ: {text}
+	Reply to people outside the organization: {text}	Ответ людям вне организации: {text}
+	Everyone outside the organization gets one	Получают все вне организации
+	Only your contacts outside the organization get one	Получают только ваши контакты вне организации
+	No one outside the organization gets one	Никто вне организации не получает
+	Action: {action}	Действие: {action}
+	{rule}; then stop processing more rules	{rule}; затем прекратить обработку других правил
+	Added to each forward's subject: {words}	Добавляется к теме каждой пересылки: {words}
+	Makes {sender} a safe sender: web pictures in their mail load, and their mail stays out of Junk	Делает {sender} надёжным отправителем: веб-изображения в его почте загружаются, а его почта не попадает в нежелательную
+	Meeting room link: {link}	Ссылка на комнату собраний: {link}
+	Default meeting room link: {link}	Ссылка на комнату собраний по умолчанию: {link}
+	Every new meeting with guests gets the default room's link: {link}	Каждое новое собрание с гостями получает ссылку на комнату по умолчанию: {link}
+	Online meeting in the invitations: {link}	Онлайн-собрание в приглашениях: {link}
+	Online meeting in the invitations: {room}, {link}	Онлайн-собрание в приглашениях: {room}, {link}
+	New messages, replies and forwards from {account} ask for a read receipt	Новые сообщения, ответы и пересылки от {account} запрашивают уведомление о прочтении
+	Photos you attach are sent with where they were taken	Прикреплённые фотографии отправляются с местом съёмки
+	Links you open reach their tracking first	Открываемые ссылки сначала проходят через отслеживание
+	Loads a picture from the web: {link}	Загружает изображение из интернета: {link}
+	Signature on new messages: {name}	Подпись в новых сообщениях: {name}
+	Signature on replies and forwards: {name}	Подпись в ответах и пересылках: {name}
+	Saves {email} on the contact “{name}”: it's then treated as someone you write to	Сохраняет {email} в контакте «{name}»: затем адрес считается тем, кому вы пишете
+	Asks {domain} and the web for its mail server settings, sending {email}	Запрашивает у {domain} и в интернете настройки почтового сервера, отправляя {email}
+	Replaces the template “{title}”	Заменяет шаблон «{title}»
+	Before: {text}	Было: {text}
+	After: {text}	Стало: {text}
+	Contact: “{name}”	Контакт: «{name}»
+	Contact: “{name}”, {emails}	Контакт: «{name}», {emails}
+	Note: “{text}”	Заметка: «{text}»
+	Template: “{title}”	Шаблон: «{title}»
+	Deleted for good: it can't be undone	Удаляется навсегда: это нельзя отменить
+	Tracking pictures, links that report clicks and hidden text are no longer pointed out	О следящих изображениях, ссылках, сообщающих о переходах, и скрытом тексте больше не сообщается
+	Sender addresses are never shown in the message list, not even a stranger's	Адреса отправителей никогда не показываются в списке сообщений, даже адреса незнакомцев
+	Mail from outside the organisation is no longer tagged	Почта извне организации больше не помечается
+	Mail from {domains} is no longer tagged as from outside the organisation	Почта с {domains} больше не помечается как пришедшая извне организации
+	Messages you're writing are no longer saved in Drafts as you write	Сообщения, которые вы пишете, больше не сохраняются в черновиках по ходу написания
+	Thrown away with what you wrote in it: it can't be undone	Удаляется вместе с тем, что вы в нём написали: отменить нельзя
+	Replaces what you wrote: {text}	Заменяет то, что вы написали: {text}
+	With: {text}	На: {text}
+	Nothing goes in its place	Ничего не ставится вместо этого
+	File taken out: {name}	Убираемый файл: {name}
+	Not sent: it comes back to be written	Не отправляется: возвращается в черновик для правки
+	Links to {host} in invitations are shown as ways to join the meeting	Ссылки на {host} в приглашениях показываются как способ присоединиться к собранию
+	Notes, tasks, events and contacts kept only in MailCraft, held in memory as their accounts are online only: {n}. They're lost if MailCraft closes now: turn off Online only in the account's settings to keep them.	Заметки, задачи, события и контакты, хранящиеся только в MailCraft и находящиеся в памяти, так как их учётные записи работают только онлайн: {n}. Они будут потеряны, если закрыть MailCraft сейчас: отключите «Только онлайн» в настройках учётной записи, чтобы сохранить их.
+	The whole series, every occurrence	Вся серия, каждое повторение
+	Quick Step: “{name}”	Быстрое действие: «{name}»
+	Search Folder: “{name}”	Папка поиска: «{name}»
+	Category: “{name}”	Категория: «{name}»
+	Meeting host: {host}	Сервер собраний: {host}
+	Shared mailbox: {address}	Общий почтовый ящик: {address}
+	Certificate trusted: {fingerprint}	Доверенный сертификат: {fingerprint}
+	Messages being written from it go from {address} instead	Сообщения, которые пишутся с этого адреса, будут отправлены с {address}
+	Was: {text}	Было: {text}
+	Now: {text}	Стало: {text}
+	Sent at once	Отправляется сразу
+	A read receipt is asked for	Запрашивается уведомление о прочтении
+	No read receipt is asked for	Уведомление о прочтении не запрашивается
+	Mail is deleted for good with nothing asked first	Почта удаляется навсегда без вопроса
+	Microsoft's sign-in is asked for permission to read and send other people's mail	При входе Microsoft запрашивается разрешение читать и отправлять почту других людей
+	Goes into your message: {text}	Попадает в ваше сообщение: {text}
+	Messages attached: {names}	Вложенные сообщения: {names}
+	Blocks {sender}: mail from it goes to Junk in every account	Блокирует {sender}: почта от него попадает в нежелательную почту во всех учётных записях
+	Events moved to the server's calendar “{name}”: {n}	События, перемещаемые в календарь «{name}» на сервере: {n}
+	The server may mail its guests an invitation: {who}	Сервер может отправить гостям приглашение: {who}
+	Everything in this account now is deleted: its mail, contacts, calendar, notes and tasks, with what was changed since they came in	Всё, что сейчас в этой учётной записи, удаляется: почта, контакты, календарь, заметки и задачи, вместе с изменениями после импорта
+	Read again from: {path}	Читается заново из: {path}
+	Link: {link}	Ссылка: {link}
+	Calendar group: “{name}”, {who}	Группа календарей: «{name}», {who}
+	Run safe commands without asking	Выполнять безопасные команды без запроса
+	Each command is asked about here first, but the safe ones you let run without asking. Off, agents only read.	О каждой команде сначала спрашивается здесь, кроме безопасных, которым вы разрешили выполняться без запроса. Если выключено, агенты только читают.
+	Reading, searching, moving around, how the window looks, and writing in messages they began. Everything else is always asked about first.	Чтение, поиск, переходы, вид окна и набор текста в начатых ими письмах. Обо всём остальном всегда сначала спрашивается.
+	Closed, and kept in Drafts	Закрывается и остаётся в черновиках
+	On or off, the other way from how it is now	Вкл. или выкл., наоборот от текущего
+	Reminder: {name}	Напоминание: {name}
+	Messages moved back to where they were: {count}	Писем возвращается на прежнее место: {count}
+	Flags, categories and read marks put back as they were	Флажки, категории и отметки о прочтении возвращаются как были
+	Folder put back: {folder}	Папка возвращается на место: {folder}
+	Put back in Favorites: {name}	Возвращается в избранное: {name}
+	The message changed after you were asked. Look it over, then try again.	Сообщение изменилось после вопроса. Просмотрите его и повторите попытку.
+	An AI agent wrote it, and you haven't changed it.	Его написал ИИ-агент, и вы его не меняли.
+	Asks the directory of {emails} for the names typed	Запрашивает введённые имена в каталоге {emails}
+	Its guests are told by mail: {who}	Гости будут уведомлены по почте: {who}
+	The organizer is told by mail: {who}	Организатор будет уведомлён по почте: {who}
+	The messages you chose aren't in the list any more.	Выбранных сообщений больше нет в списке.
+	This rule changed after you opened it: open it again	Это правило изменилось после открытия: откройте его снова
+	This occurrence: “{name}”, {when}	Это повторение: «{name}», {when}
+	It was to wait until {when}	Должно было ждать до {when}
+	Not encrypted any more: there's no certificate or OpenPGP key for {names}	Больше не шифруется: нет ни сертификата, ни ключа OpenPGP для {names}
+	Not encrypted any more	Больше не шифруется
+	An AI agent has seen an encrypted message, and this one isn't encrypted	ИИ-агент видел зашифрованное письмо, а это не шифруется
+	This message is about more than one meeting, so it can't be answered or change your calendar.	Это сообщение касается нескольких собраний, поэтому на него нельзя ответить и оно не может изменить ваш календарь.
+	its key came with mail and isn't confirmed	его ключ пришёл с письмом и не подтверждён
+	Its key's fingerprint is {fingerprint}: confirm it once you've compared it with the one its owner gives you.	Отпечаток ключа: {fingerprint}. Подтвердите его, когда сверите с тем, что сообщит владелец.
+	Confirm key	Подтвердить ключ
+	Their mail brought another key than the one you confirmed, {fingerprint}: it's used only once you confirm it.	Его письма принесли другой ключ, не тот, что вы подтвердили: {fingerprint}. Он будет использоваться только после подтверждения.
+	Confirm this as {address}'s key	Подтвердить как ключ {address}
+	Their mail brought another key than the one you imported, {fingerprint}: it's used only once you confirm it.	Его письма принесли другой ключ, не тот, что вы импортировали: {fingerprint}. Он будет использоваться только после подтверждения.
+	Checking OpenPGP keys	Проверка ключей OpenPGP
+	Importing your OpenPGP key	Импорт вашего ключа OpenPGP

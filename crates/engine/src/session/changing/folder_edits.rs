@@ -10,18 +10,32 @@ impl Session {
         self.account(account).and_then(|a| a.folders.iter().find_map(|f| f.delimiter))
     }
 
-    /// Where top-level folders go: the root, or `INBOX` on servers that keep every folder under
-    /// it (`INBOX.Sent`, `INBOX.Projects`).
+    /// Where top-level folders go: the account's root folder (issue #353, its settings' Root
+    /// folder path), else `INBOX` on servers that keep every folder under it (`INBOX.Sent`,
+    /// `INBOX.Projects`), else the server's top.
     pub(crate) fn top_parent(&self, account: &str) -> Option<String> {
         let a = self.account(account)?;
         let d = self.delimiter(account)?;
-        let others: Vec<&Folder> = a.folders.iter().filter(|f| !f.path.eq_ignore_ascii_case("INBOX")).collect();
-        let inbox = a.folders.iter().find(|f| f.path.eq_ignore_ascii_case("INBOX"))?;
-        (!others.is_empty() && others.iter().all(|f| f.path.starts_with(&format!("{}{d}", inbox.path)))).then(|| inbox.path.clone())
+        match a.config.root_folder.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) => {
+                let r = mailcraft_model::utf7::encode(r);
+                Some(r.strip_suffix(d).unwrap_or(&r).to_string()).filter(|r| !r.is_empty())
+            }
+            None => mailcraft_model::inbox_root(&a.folders),
+        }
     }
 
     pub(crate) fn parent_of(path: &str, delimiter: Option<char>) -> Option<&str> {
         delimiter.and_then(|d| path.rsplit_once(d)).map(|(p, _)| p)
+    }
+
+    /// Whether two folders belong to one mailbox (`None`: the account's own).
+    fn one_mailbox(a: Option<&str>, b: Option<&str>) -> bool {
+        match (a, b) {
+            (Some(x), Some(y)) => x.eq_ignore_ascii_case(y),
+            (None, None) => true,
+            _ => false,
+        }
     }
 
     /// A user folder (not Inbox or another special folder) that exists, for changing.
@@ -77,11 +91,17 @@ impl Session {
         let f = self.user_folder(account, path)?;
         let d = f.delimiter.or(self.delimiter(account));
         let d = d.ok_or_else(|| CmdError::Failed("this server has no subfolders".into()))?;
+        // A folder of a shared mailbox can't move into the account's other mailbox's folders:
+        // the server refuses the move, and the folder comes back at the next sync.
+        let there = match parent {
+            Some(p) => self.folder(account, p).ok_or_else(|| CmdError::Params(format!("no folder `{p}`")))?.mailbox.clone(),
+            None => None,
+        };
+        if !Self::one_mailbox(f.mailbox.as_deref(), there.as_deref()) {
+            return Err(CmdError::Params("a folder can't be moved between mailboxes".into()));
+        }
         let parent = match parent {
             Some(p) => {
-                if self.folder(account, p).is_none() {
-                    return Err(CmdError::Params(format!("no folder `{p}`")));
-                }
                 if mailcraft_model::is_within(p, path, Some(d)) {
                     return Err(CmdError::Params("a folder can't be moved into itself".into()));
                 }
@@ -109,7 +129,17 @@ impl Session {
     pub fn delete_folder(&mut self, account: &str, path: &str, permanent: bool) -> CmdResult {
         let f = self.user_folder(account, path)?;
         let d = f.delimiter.or(self.delimiter(account));
-        let trash = self.account(account).and_then(|a| a.folder(FolderRole::Trash)).map(|t| t.path.clone());
+        let trash = self.account(account).and_then(|a| match f.mailbox.as_deref() {
+            // A shared mailbox's folder goes into that mailbox's own Deleted Items, not the
+            // account's: it can't be moved between mailboxes any more than it can be renamed
+            // into one (`None` when that mailbox's isn't listed: deleted for good, then).
+            Some(mb) => a
+                .folders
+                .iter()
+                .find(|t| t.mailbox_role == FolderRole::Trash && t.mailbox.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(mb)))
+                .map(|t| t.path.clone()),
+            None => a.folder(FolderRole::Trash).map(|t| t.path.clone()),
+        });
         let in_trash = trash.as_deref().is_some_and(|t| mailcraft_model::is_within(path, t, d));
         if let (Some(trash), Some(d), false, false) = (&trash, d, in_trash, permanent) {
             // Like deleting mail: the folder waits in Deleted Items.
@@ -121,6 +151,8 @@ impl Session {
                 n += 1;
             }
             self.apply_op(account, Op::RenameFolder { from: path.to_string(), to: to.clone() });
+            // Undone as a message deleted is, so it needn't be asked about first.
+            self.remember(Undo::Folder { account: account.to_string(), from: to.clone(), to: path.to_string() });
             return Ok(serde_json::json!({ "moved": to }));
         }
         // Deepest first: servers refuse to delete a folder that still has children.
@@ -155,22 +187,93 @@ impl Session {
         }
     }
 
-    /// Add a folder to Favorites or take it off (`on: None` toggles).
+    /// The folder chosen to keep its mail unread in the reading pane that `account`'s `folder` is
+    /// in, or is (issue #203).
+    pub fn unread_folder_of(&self, account: &str, folder: &str) -> Option<&FolderRef> {
+        let delimiter = self.delimiter(account);
+        self.prefs.unread_folders.iter().find(|f| f.account == account && mailcraft_model::is_within(folder, &f.folder, delimiter))
+    }
+
+    /// Whether the reading pane marks a folder's mail read, with the folders within it (`on:
+    /// None` switches it). Off on a folder above it, it can't be on here alone: that folder's is
+    /// changed. Turned off here, the folders within it that were are this one's now.
+    pub fn set_marks_read_when_shown(&mut self, account: &str, folder: &str, on: Option<bool>) -> CmdResult {
+        if self.folder(account, folder).is_none() {
+            return Err(CmdError::Params(format!("no folder `{folder}` in account `{account}`")));
+        }
+        let own = FolderRef { account: account.to_string(), folder: folder.to_string() };
+        let off_here = self.prefs.unread_folders.contains(&own);
+        let on = on.unwrap_or(off_here);
+        if on {
+            if !off_here && let Some(above) = self.unread_folder_of(account, folder) {
+                return Err(CmdError::Params(format!("`{folder}` is within `{}`, whose mail is left unread: turn it on there", above.folder)));
+            }
+            self.prefs.unread_folders.retain(|f| *f != own);
+        } else if !off_here {
+            let delimiter = self.delimiter(account);
+            self.prefs.unread_folders.retain(|f| f.account != account || !mailcraft_model::is_within(&f.folder, folder, delimiter));
+            self.prefs.unread_folders.push(own);
+        }
+        Ok(serde_json::json!({ "on": on }))
+    }
+
+    /// Show All Inboxes or All Sent in Favorites, or take it off, which Undo puts back (`on: None`
+    /// toggles); anything but All Sent is All Inboxes.
+    pub fn set_all_favorite(&mut self, which: Favorite, on: Option<bool>) -> CmdResult {
+        let shown = if which == Favorite::AllSent { &mut self.prefs.all_sent } else { &mut self.prefs.all_inboxes };
+        let was = *shown;
+        *shown = on.unwrap_or(!was);
+        let on = *shown;
+        if was && !on {
+            self.remember(Undo::Favorite(which));
+        } else if on {
+            // Back already: nothing left to undo.
+            self.undo.retain(|u| *u != Undo::Favorite(which.clone()));
+        }
+        Ok(serde_json::json!({ "on": on, "removed": was && !on }))
+    }
+
+    /// What was taken off Favorites put back.
+    fn favorite_back(&mut self, what: Favorite) -> CmdResult {
+        match what {
+            Favorite::AllInboxes => self.prefs.all_inboxes = true,
+            Favorite::AllSent => self.prefs.all_sent = true,
+            Favorite::Folder { folder, at } => {
+                if self.folder(&folder.account, &folder.folder).is_none() {
+                    return Err(CmdError::Failed("the folder isn't there any more, so it can't be put back in Favorites".into()));
+                }
+                let mut list = self.favorites();
+                if !list.contains(&folder) {
+                    list.insert(at.min(list.len()), folder);
+                    self.prefs.favorites = Some(list);
+                }
+            }
+        }
+        Ok(serde_json::json!({ "undone": "favorite" }))
+    }
+
+    /// Add a folder to Favorites or take it off, which Undo puts back (`on: None` toggles).
     pub fn set_favorite(&mut self, account: &str, folder: &str, on: Option<bool>) -> CmdResult {
         if self.folder(account, folder).is_none() {
             return Err(CmdError::Params(format!("no folder `{folder}` in account `{account}`")));
         }
         let mut list = self.favorites();
         let r = FolderRef { account: account.to_string(), folder: folder.to_string() };
-        let present = list.contains(&r);
-        let on = on.unwrap_or(!present);
-        if on && !present {
-            list.push(r);
-        } else if !on {
+        let at = list.iter().position(|x| *x == r);
+        let on = on.unwrap_or(at.is_none());
+        let removed = at.filter(|_| !on);
+        if on {
+            // Back already: nothing left to undo.
+            self.undo.retain(|u| !matches!(u, Undo::Favorite(Favorite::Folder { folder, .. }) if *folder == r));
+            if at.is_none() {
+                list.push(r);
+            }
+        } else if let Some(at) = removed {
             list.retain(|x| *x != r);
+            self.remember(Undo::Favorite(Favorite::Folder { folder: r, at }));
         }
         self.prefs.favorites = Some(list);
-        Ok(serde_json::json!({ "on": on }))
+        Ok(serde_json::json!({ "on": on, "removed": removed.is_some() }))
     }
 
     /// Count a local account's folders again (`only` these, or all of them). One whose list
@@ -382,6 +485,18 @@ impl Session {
     }
 
     pub(crate) fn after_removal(&mut self, next: Option<MessageKey>) {
+        // An AI agent's takes nothing from under the user: what they have open stays open, and
+        // nothing is opened for them (found in the twenty-eighth review).
+        if self.for_agent.get() && self.reading.as_ref().is_none_or(|r| self.listed(&r.key)) {
+            self.selection.clear();
+            self.focus = None;
+            return;
+        }
+        // In its own window: the main window goes on as it was ([`Session::stand_back`]).
+        if self.window_acted_on().is_some() {
+            self.selection.clear();
+            return;
+        }
         self.reading = None;
         self.selection.clear();
         self.focus = None;
@@ -428,13 +543,21 @@ impl Session {
 
     pub(crate) fn remember(&mut self, u: Undo) {
         self.undo.push(u);
+        self.undo_given = self.undo_given.wrapping_add(1);
         if self.undo.len() > UNDO_DEPTH {
             self.undo.remove(0);
         }
     }
 
-    /// Put the last change back (Undo).
+    /// Put the last change back (Undo). An AI agent's puts back none in an account kept from
+    /// agents, and leaves it to be undone (found in the twenty-fourth review: the user's own
+    /// change there, put back by an agent's Undo).
     pub fn undo_last(&mut self) -> CmdResult {
+        if let Some(u) = self.undo.last()
+            && Self::undo_accounts(u).iter().any(|a| !self.reaches(a))
+        {
+            return Err(CmdError::Disabled("the last change is in an account kept from AI agents".into()));
+        }
         let u = self.undo.pop().ok_or_else(|| CmdError::Disabled("nothing to undo".into()))?;
         match u {
             Undo::Ops { ops } => {
@@ -476,7 +599,42 @@ impl Session {
                     _ => Ok(serde_json::json!({ "undone": "move", "count": n })),
                 }
             }
+            Undo::Folder { account, from, to } => self.folder_back(&account, &from, &to),
+            Undo::Subject { key, subject } => self.subject_back(key, subject),
+            Undo::Favorite(what) => self.favorite_back(what),
         }
+    }
+
+    /// The accounts a change kept for Undo is in.
+    fn undo_accounts(u: &Undo) -> Vec<&str> {
+        match u {
+            Undo::Move { moves } => moves.iter().map(|(a, ..)| a.as_str()).collect(),
+            Undo::Ops { ops } | Undo::FollowUp { ops, .. } => ops.iter().map(|(a, _)| a.as_str()).collect(),
+            Undo::Folder { account, .. } => vec![account.as_str()],
+            Undo::Subject { key, .. } => vec![key.account.as_str()],
+            Undo::Favorite(crate::session::Favorite::Folder { folder, .. }) => vec![folder.account.as_str()],
+            Undo::Favorite(_) => Vec::new(),
+        }
+    }
+
+    /// A folder deleted into Deleted Items (now at `from`) put back where it was (`to`): not once
+    /// it has gone from there, or something else has its place, or the folder it was in is gone.
+    fn folder_back(&mut self, account: &str, from: &str, to: &str) -> CmdResult {
+        let Some(f) = self.folder(account, from) else {
+            return Err(CmdError::Failed("the folder isn't in Deleted Items any more, so it can't be put back".into()));
+        };
+        let d = f.delimiter.or(self.delimiter(account));
+        if self.folder(account, to).is_some() {
+            return Err(CmdError::Failed("another folder has its place now, so it can't be put back".into()));
+        }
+        if let Some((parent, _)) = d.and_then(|d| to.rsplit_once(d))
+            && self.folder(account, parent).is_none()
+        {
+            return Err(CmdError::Failed("the folder it was in is gone, so it can't be put back".into()));
+        }
+        self.import_holds(account)?;
+        self.apply_op(account, Op::RenameFolder { from: from.to_string(), to: to.to_string() });
+        Ok(serde_json::json!({ "undone": "folder", "folder": to }))
     }
 
     /// The mail moved from `account`'s folders to `to` put back where each came from, found there

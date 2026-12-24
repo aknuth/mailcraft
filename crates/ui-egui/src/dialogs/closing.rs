@@ -10,8 +10,8 @@ use crate::UpdateState;
 
 pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &mut Vec<Action>) -> bool {
     match d {
-        Dialog::LostOnClose { unsent, changes, sending } => {
-            ui.set_width(420.0);
+        Dialog::LostOnClose { unsent, changes, sending, kept } => {
+            ui.set_width(crate::sizes::DIALOG_M);
             title(ui, t, "Close MailCraft?");
             if *sending > 0 {
                 ui.add(
@@ -44,6 +44,19 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
                     .wrap(),
                 );
             }
+            // Nowhere else to send them (found in the twenty-second review: never asked).
+            if *kept > 0 {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(tf!(
+                            "Notes, tasks, events and contacts kept only in MailCraft, held in memory as their accounts are online only: {n}. They're lost if MailCraft closes now: turn off Online only in the account's settings to keep them.",
+                            n = kept
+                        ))
+                        .color(t.dim),
+                    )
+                    .wrap(),
+                );
+            }
             let (ok, cancel) = buttons(ui, t, "Close anyway", true);
             if ok {
                 acts.push(Action::CloseAnyway);
@@ -52,27 +65,32 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
             !cancel
         }
         Dialog::SaveOnClose(n) => {
-            ui.set_width(400.0);
+            ui.set_width(crate::sizes::DIALOG_S);
             title(ui, t, if *n == 1 { "Save the message you're writing?" } else { "Save the messages you're writing?" });
-            let about = if *n == 1 {
-                tl!("It's kept in Drafts if you save it.").to_string()
-            } else {
-                tf!("{n} messages are being written. They're kept in Drafts if you save them.", n = n)
+            // Those to be encrypted are kept on this computer, and in Drafts only encrypted.
+            let sealed = s.all_composes().any(|c| s.written(c) && s.kept_here(c));
+            let about = match (*n == 1, sealed) {
+                (true, false) => tl!("It's kept in Drafts if you save it.").to_string(),
+                (true, true) => tl!("It's kept on this computer if you save it, and in Drafts only encrypted.").to_string(),
+                (false, false) => tf!("{n} messages are being written. They're kept in Drafts if you save them.", n = n),
+                (false, true) => tf!(
+                    "{n} messages are being written. They're kept in Drafts if you save them; those to be encrypted on this computer, and in Drafts only encrypted.",
+                    n = n
+                ),
             };
             ui.add(egui::Label::new(RichText::new(about).color(t.dim)).wrap());
             ui.add_space(10.0);
             let mut keep = true;
             button_row(ui, |ui| {
-                if ui.button(tl!("Cancel")).clicked() {
+                if widgets::secondary(ui, "Cancel").clicked() {
                     keep = false;
                 }
-                if ui.button(tl!("Don't save")).clicked() {
+                if widgets::secondary(ui, "Don't save").clicked() {
                     acts.push(Action::CloseAnyway);
                     keep = false;
                 }
-                if widgets::accent_button(ui, crate::icons::Icon::Drafts, "Save", t, true).clicked() {
-                    acts.push(Action::Run("compose.keepAll", json!({})));
-                    acts.push(Action::CloseAnyway);
+                if widgets::primary_button(ui, "Save", t, true).clicked() {
+                    acts.push(Action::KeepAllAndClose);
                     keep = false;
                 }
             });
@@ -80,7 +98,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
         }
         // An import pauses as MailCraft closes, and goes on as it opens again.
         Dialog::ImportOnClose { file, permille } => {
-            ui.set_width(440.0);
+            ui.set_width(crate::sizes::DIALOG_M);
             title(ui, t, "Close MailCraft?");
             let about = match permille {
                 Some(p) => tf!(
@@ -94,10 +112,10 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
             ui.add_space(10.0);
             let mut keep = true;
             button_row(ui, |ui| {
-                if ui.button(tl!("Keep importing")).clicked() {
+                if widgets::secondary(ui, "Keep importing").clicked() {
                     keep = false;
                 }
-                if widgets::accent_button(ui, Icon::Close, "Close MailCraft", t, true).clicked() {
+                if widgets::primary_button(ui, "Close MailCraft", t, true).clicked() {
                     // Paused, its place kept: it goes on from there as MailCraft opens.
                     acts.push(Action::Run("account.stopImport", json!({"all": true, "how": "pause"})));
                     acts.push(Action::CloseAnyway);
@@ -109,7 +127,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
         // Closing never installs an update, or drops a download, without a word.
         Dialog::UpdateOnClose(state) => match state {
             UpdateState::Ready { version, asks } => {
-                ui.set_width(440.0);
+                ui.set_width(crate::sizes::DIALOG_M);
                 title(ui, t, &tf!("Install MailCraft {version} as it closes?", version = version));
                 let mut about = tl!("The update is downloaded and checked. It installs now, as MailCraft closes, which takes a moment; open MailCraft again when it's done.").to_string();
                 if let Some(asked) = asks.say() {
@@ -120,14 +138,15 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
                 ui.add_space(10.0);
                 let mut keep = true;
                 button_row(ui, |ui| {
-                    if ui.button(tl!("Cancel")).clicked() {
+                    if widgets::secondary(ui, "Cancel").clicked() {
                         keep = false;
                     }
-                    if ui.button(tl!("Close without updating")).on_hover_text(tl!("It installs the next time you close MailCraft.")).clicked() {
+                    if widgets::secondary(ui, "Close without updating").on_hover_text(tl!("It installs the next time you close MailCraft.")).clicked()
+                    {
                         acts.push(Action::UpdateOnClose(false));
                         keep = false;
                     }
-                    if widgets::accent_button(ui, Icon::Sync, "Update and close", t, true).clicked() {
+                    if widgets::primary_button(ui, "Update and close", t, true).clicked() {
                         acts.push(Action::UpdateOnClose(true));
                         keep = false;
                     }
@@ -135,7 +154,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
                 keep
             }
             UpdateState::Downloading { version, done, total } => {
-                ui.set_width(440.0);
+                ui.set_width(crate::sizes::DIALOG_M);
                 title(ui, t, "An update is still downloading");
                 let so_far = if *total > 0 {
                     tf!(
@@ -155,10 +174,10 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
                 ui.add_space(10.0);
                 let mut keep = true;
                 button_row(ui, |ui| {
-                    if ui.button(tl!("Keep MailCraft open")).clicked() {
+                    if widgets::secondary(ui, "Keep MailCraft open").clicked() {
                         keep = false;
                     }
-                    if widgets::accent_button(ui, Icon::Close, "Close", t, true).clicked() {
+                    if widgets::primary_button(ui, "Close", t, true).clicked() {
                         // Kept for later: should it finish as MailCraft closes, it isn't installed
                         // without its own question.
                         acts.push(Action::UpdateOnClose(false));
@@ -173,7 +192,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
         // Said once as it's ready; put away, the bar above the panes still offers it.
         Dialog::UpdateReady(state) => {
             let UpdateState::Ready { version, asks } = state else { return false };
-            ui.set_width(440.0);
+            ui.set_width(crate::sizes::DIALOG_M);
             title(ui, t, &tf!("MailCraft {version} is ready", version = version));
             let mut about =
                 tl!("The update is downloaded and checked. Restart MailCraft now to install it, or it installs when you close MailCraft.")
@@ -186,11 +205,11 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
             ui.add_space(10.0);
             let mut keep = true;
             button_row(ui, |ui| {
-                if ui.button(tl!("Later")).on_hover_text(tl!("It installs when you close MailCraft.")).clicked() {
+                if widgets::secondary(ui, "Later").on_hover_text(tl!("It installs when you close MailCraft.")).clicked() {
                     acts.push(Action::UpdateLater(version.clone()));
                     keep = false;
                 }
-                if widgets::accent_button(ui, Icon::Sync, "Restart now", t, true).clicked() {
+                if widgets::primary_button(ui, "Restart now", t, true).clicked() {
                     acts.push(Action::RestartToUpdate);
                     keep = false;
                 }
@@ -200,7 +219,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
         // A data file being compacted; it ends by itself (nothing left to show).
         Dialog::Compacting { account, closing, since } => {
             let Some(c) = s.compaction.running.get(account.as_str()) else { return false };
-            ui.set_width(440.0);
+            ui.set_width(crate::sizes::DIALOG_M);
             let file = crate::app::compacting::file_name(s, account);
             title(ui, t, &if *closing { tf!("Compacting {file} before closing…", file = file) } else { tf!("Compacting {file}…", file = file) });
             let (words, permille) = crate::app::compacting::phase_words(c, *since, ui.input(|i| i.time));
@@ -223,17 +242,17 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
             let mut keep = true;
             button_row(ui, |ui| {
                 if *closing {
-                    if widgets::accent_button(ui, Icon::Close, "Close now", t, true).clicked() {
+                    if widgets::primary_button(ui, "Close now", t, true).clicked() {
                         acts.push(Action::CompactOnClose(None));
                         keep = false;
                     }
                 } else if exclusive {
                     ui.add_enabled(false, egui::Button::new(tl!("Finishing…")));
                 } else {
-                    if ui.button(tl!("Hide")).clicked() {
+                    if widgets::secondary(ui, "Hide").clicked() {
                         keep = false;
                     }
-                    if ui.button(tl!("Stop compacting")).clicked() {
+                    if widgets::secondary(ui, "Stop compacting").clicked() {
                         acts.push(Action::Run("dataFile.cancelCompact", json!({ "account": account })));
                     }
                 }
@@ -242,7 +261,7 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
         }
         // Closing waits only so long: a longer one is offered by hand, saying how long it takes.
         Dialog::CompactOnClose { account, seconds } => {
-            ui.set_width(460.0);
+            ui.set_width(crate::sizes::DIALOG_M);
             let file = crate::app::compacting::file_name(s, account);
             title(ui, t, &tf!("Compact {file} before closing?", file = file));
             let health = s.compaction.health.get(account.as_str());
@@ -275,11 +294,11 @@ pub(super) fn draw(ui: &mut Ui, d: &mut Dialog, s: &Session, t: &Tokens, acts: &
             ui.add_space(10.0);
             let mut keep = true;
             button_row(ui, |ui| {
-                if ui.button(tl!("Close without compacting")).clicked() {
+                if widgets::secondary(ui, "Close without compacting").clicked() {
                     acts.push(Action::CompactOnClose(None));
                     keep = false;
                 }
-                if widgets::accent_button(ui, Icon::Sync, "Compact, then close", t, true).clicked() {
+                if widgets::primary_button(ui, "Compact, then close", t, true).clicked() {
                     acts.push(Action::CompactOnClose(Some(account.clone())));
                     keep = false;
                 }

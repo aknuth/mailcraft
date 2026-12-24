@@ -5,6 +5,7 @@ use crate::*;
 use super::ribbon::{RIBBON_H, RIBBON_H_CLASSIC, module_switch, module_switch_vertical};
 
 mod guard;
+mod reminding;
 pub use guard::FramePart;
 pub(crate) use guard::{FrameGuard, guarded_window};
 
@@ -14,6 +15,15 @@ pub(crate) const TOP_BAR_H: f32 = 40.0;
 pub(crate) const TOP_BAR_MARGIN: (i8, i8) = (8, 5);
 /// The narrowest the message list goes beside the reading pane, and the width the reading pane
 /// keeps while the folders and the list have any to give.
+/// The longest pause between the two clicks of a double-click, in seconds: the half second
+/// Windows and macOS accept by default.
+pub(crate) const DOUBLE_CLICK_SECONDS: f64 = 0.5;
+/// How far one notch of a mouse wheel scrolls, in points: three rows of a pane, as the desktop's
+/// lists scroll three lines a notch (issue #392). egui's own 40 points, about a row and a half,
+/// took dozens of notches through a long folder list. A touchpad gives points, not notches, and
+/// isn't changed. Windows and Linux only: a Mac's wheel gives its accelerated lines of about ten
+/// points each, which egui's 40 outruns already, and the browser's page reads its own units.
+pub(crate) const WHEEL_NOTCH: f32 = 3.0 * crate::sizes::PANE_CONTROL_H;
 const LIST_LEAST: f32 = 280.0;
 const READING_LEAST: f32 = 300.0;
 
@@ -31,6 +41,23 @@ impl MailApp {
         // window draws no frame, and mail that came meanwhile was neither shown in the title
         // nor announced until the window was opened again (issue #68).
         self.pump();
+        // A notification clicked (issue #273), here or as its link handed over from the
+        // notification centre: MailCraft comes forward, at the message it named, minimized or in
+        // the notification area too.
+        if let Some(opens) = self.services.notification_clicked().or_else(|| self.ui.link_shows.take()) {
+            self.show_window(ctx);
+            if let Some(key) = opens {
+                self.run("message.reveal", json!({"key": key.to_id()}));
+            }
+        }
+        // An organisation's theme and language (issue #245), as accounts come and go.
+        self.follow_organisation();
+        // Calendar reminders, the window minimized or covered too (issue #299).
+        let mut acts = Vec::new();
+        self.remind(ctx, true, &mut acts);
+        for a in acts {
+            self.act(a);
+        }
         self.announce(ctx);
         self.flush_jobs();
     }
@@ -100,27 +127,6 @@ impl MailApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
 
-    /// Where the platform has a quit of its own (macOS: `terminate:`, `quit` returning true), a
-    /// close of the main window that nothing held open goes that way instead: call it last in
-    /// `logic`. Leaving a Mac by closing the eframe window can crash in AppKit's Touch Bar code
-    /// once the window is gone, and `terminate:` ends the process before that runs (craft-libs'
-    /// quit crate). Whether it took the close over.
-    pub fn quit_instead_of_close(ctx: &egui::Context, quit: impl FnOnce() -> bool) -> bool {
-        if ctx.viewport_id() != egui::ViewportId::ROOT || !ctx.input(|i| i.viewport().close_requested()) {
-            return false;
-        }
-        // A question (save what's being written?) holds the window open.
-        if ctx.viewport(|v| v.commands.contains(&egui::ViewportCommand::CancelClose)) {
-            return false;
-        }
-        if !quit() {
-            return false;
-        }
-        // The window stays for the quit to close.
-        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        true
-    }
-
     /// The window's GPU device is gone (a driver reset, after the computer slept): no frame can be
     /// drawn any more, so nobody could answer a question. Every message being written is kept as a
     /// draft, and MailCraft closes without asking (as PhotoCraft does); it opens them again from
@@ -136,7 +142,12 @@ impl MailApp {
         // app ends, and be lost (found in review).
         let kept = self.session.keep_drafts();
         log::info!("graphics: {kept} message(s) being written kept as drafts");
-        self.flush_jobs();
+        // The worker's answers taken in, as a close does: a message whose encryption is refused
+        // as it's handed out is kept on this computer then (found in the eighth review: handed
+        // out alone, it was kept nowhere). Nothing can be shown, so it's said in the log.
+        if self.flush_jobs_closing() {
+            log::error!("graphics: a message to be encrypted couldn't be kept on this computer either");
+        }
         self.ui.dialog = None;
         self.ui.closing_anyway = true;
         self.ui.close_now = true;
@@ -177,6 +188,7 @@ impl MailApp {
             // Messages being written: kept as drafts if wanted, as Outlook asks; never lost.
             let written = self.session.all_composes().filter(|c| self.session.written(c) && !c.sending).count();
             let (unsent, changes) = self.session.lost_on_close();
+            let kept = self.session.pim_lost_on_close();
             // Messages still on their way: not in the Outbox yet, so closing now would lose them.
             let sending = self.session.all_composes().filter(|c| c.sending).count();
             let asked = if self.ui.closing_anyway {
@@ -185,8 +197,8 @@ impl MailApp {
                 self.ui.dialog = Some(Dialog::SaveOnClose(written));
                 self.ui.dialog_for = None;
                 true
-            } else if unsent + changes + sending > 0 {
-                self.ui.dialog = Some(Dialog::LostOnClose { unsent, changes, sending });
+            } else if unsent + changes + sending + kept > 0 {
+                self.ui.dialog = Some(Dialog::LostOnClose { unsent, changes, sending, kept });
                 true
             } else if super::importing::ask_on_close(&self.session) {
                 // It pauses, and goes on as MailCraft opens again: said, not asked to be undone.
@@ -215,19 +227,41 @@ impl MailApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
-            } else if self.ui.restart_wanted {
-                // Restart now, and nothing stopped the close: the new version opens once installed.
-                self.services.restart_to_update();
-            }
-            if !asked {
+            } else {
                 // Closing, however it was decided (nothing to ask, Don't save, Close anyway, the
                 // graphics lost): the messages held while their drafts were on the way to the
                 // server were chosen to be kept, and the save may never finish (#53). On this
                 // computer now, with the pool, as a minimized window draws no frame to send them.
                 // Messages waiting to be undone go now, rather than at the next start.
                 let released = self.session.release_undo_holds();
-                if self.session.keep_held() > 0 || released {
-                    self.flush_jobs();
+                let kept = self.session.keep_held();
+                // Messages to be encrypted this computer couldn't keep: still held, or open
+                // again, and the window stays open to say so, shown (Exit from the notification
+                // area's icon) and no update restarted (found in review: they were lost).
+                let unkept = match &kept {
+                    Ok(_) => self.flush_jobs_closing(),
+                    Err(e) => {
+                        self.session.notice(e.to_string(), true);
+                        if released {
+                            self.flush_jobs();
+                        }
+                        true
+                    }
+                };
+                // With the graphics lost it can say nothing, nor be answered: it closes all the
+                // same (found in review: it was kept running, its window dead).
+                if unkept && self.ui.graphics_lost {
+                    log::error!("graphics: a message to be encrypted couldn't be kept on this computer");
+                } else if unkept {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    (self.ui.closing_anyway, self.ui.quit_wanted, self.ui.restart_wanted) = (false, false, false);
+                    self.show_window(ctx);
+                    return;
+                }
+                if self.ui.restart_wanted {
+                    // Restart now, and nothing stopped the close: the new version opens once
+                    // installed.
+                    self.services.restart_to_update();
                 }
             }
         }
@@ -254,6 +288,8 @@ impl MailApp {
     /// The whole window: the main window's bars and panes, or a message's own page (the
     /// browser's), then what ends every frame.
     pub fn ui(&mut self, ui: &mut Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.forget_closed_windows(ui.ctx());
         let Some(mut acts) = self.begin_frame(ui) else { return };
         if let Some(key) = self.ui.page_message.clone() {
             self.message_page(ui, &key, &mut acts);
@@ -285,16 +321,25 @@ impl MailApp {
         super::windows::track_place(&mut self.ui.places, "main", ui);
         if !self.ui.fonts_ready {
             // Fonts take effect from the next frame; drawing now would miss the bold family.
-            self.install_fonts(&ctx, None, None);
+            self.install_fonts(&ctx, theme::UiFont::default());
             ctx.request_repaint();
             return None;
         }
         self.apply_language(&ctx);
         motion::set_enabled(&ctx, self.session.prefs.animations);
+        crate::pim_dialogs::set_today(&ctx, mailcraft_engine::model::dates::today(&self.session.clock), self.session.clock.first_day);
         // Ctrl+Q is Mark as read, as Outlook's: egui's own Ctrl+Q closed the window too. On a
         // Mac, Cmd+Q quits, as every Mac app does.
         if !cfg!(target_os = "macos") && ctx.options(|o| !o.quit_shortcuts.is_empty()) {
             ctx.options_mut(|o| o.quit_shortcuts.clear());
+        }
+        // A double-click as the desktop counts one: egui's 0.3 s between the clicks took a relaxed
+        // one for two single clicks, and the message didn't open (as AniCraft found).
+        if ctx.options(|o| o.input_options.max_double_click_delay < DOUBLE_CLICK_SECONDS) {
+            ctx.options_mut(|o| o.input_options.max_double_click_delay = DOUBLE_CLICK_SECONDS);
+        }
+        if !cfg!(any(target_os = "macos", target_arch = "wasm32")) && ctx.options(|o| o.input_options.line_scroll_speed < WHEEL_NOTCH) {
+            ctx.options_mut(|o| o.input_options.line_scroll_speed = WHEEL_NOTCH);
         }
         self.ui.keeps_running = self.services.keeps_running();
         // Done in `logic` already when the app runs it, as the close is.
@@ -337,6 +382,21 @@ impl MailApp {
         // best; except on Linux, where winit knows no system theme and would say dark.
         let said = if cfg!(all(unix, not(target_os = "macos"))) { Some(dark) } else { self.ui.dark };
         super::windows::title_bars_in(&ctx, said);
+        // The text size (the comment on issue #267), as egui zooms every window: kept with the
+        // preferences, its keys MailCraft's commands rather than egui's own, which kept nothing.
+        if ctx.options(|o| o.zoom_with_keyboard) {
+            ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        }
+        // Over the system's own text size (issue #306), within what the window can be laid out at
+        // (the system's 3 times and MailCraft's 2 would be 6).
+        let zoom = (f32::from(self.session.prefs.text_size) / 100.0 * self.services.text_scale()).clamp(0.5, 4.0);
+        if let Some(font) = self.services.take_ui_font() {
+            self.install_fonts(&ctx, font);
+            ctx.request_repaint();
+        }
+        if ctx.zoom_factor() != zoom {
+            ctx.set_zoom_factor(zoom);
+        }
         // The theme: light or dark, with the accent colour and top bar chosen (issue #8).
         let want = Tokens::themed(dark, mailcraft_engine::accent_rgb(&self.session.prefs.accent), self.session.prefs.plain_top_bar);
         if want != self.ui.tokens || ctx.global_style().visuals.panel_fill != self.ui.tokens.surface {
@@ -347,6 +407,7 @@ impl MailApp {
         self.shortcuts(&ctx);
 
         let mut acts: Vec<Action> = Vec::new();
+        self.messages_onto_windows(&ctx, &mut acts);
         if file {
             acts.push(Action::Backstage(backstage::Page::Info));
         }
@@ -355,9 +416,10 @@ impl MailApp {
     }
 
     /// The main window's bars: the top bar and the ribbon (and the bars under them), or the File
-    /// page's title bar; the status bar.
+    /// page's title bar; the bar over the panes for what needs you.
     fn chrome(&mut self, ui: &mut Ui, acts: &mut Vec<Action>) {
         let t = self.ui.tokens;
+        self.note_activity(ui.ctx());
         // The File page has the window to itself, under the window's own title bar (as Outlook's).
         if self.ui.backstage.is_none() {
             let height = if self.ui.bar_two_rows { TOP_BAR_H + super::bars::BAR_ROW_H + 6.0 } else { TOP_BAR_H };
@@ -377,10 +439,9 @@ impl MailApp {
             if self.ribbon_shown() {
                 egui::Panel::top("ribbon")
                     .frame(
-                        egui::Frame::new()
-                            .fill(t.chrome)
-                            .inner_margin(Margin { left: 8, right: 8, top: 4, bottom: 6 })
-                            .stroke(egui::Stroke::new(1.0, t.border)),
+                        // No frame of its own: the panel's line under it is its one edge (with
+                        // the frame's, it had four within 47 points).
+                        egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 8, right: 8, top: 4, bottom: 6 }),
                     )
                     .show(ui, |ui| {
                         // Too wide for the window: its last buttons lose their labels, as few as it
@@ -398,6 +459,9 @@ impl MailApp {
                             ..Default::default()
                         };
                         ui.ctx().data_mut(|d| d.insert_temp(id, start));
+                        // Under its buttons: where its right-click menu hangs (issue #380), never a
+                        // place for the keyboard.
+                        let back = ui.interact(ui.max_rect(), egui::Id::unique("ribbon-back"), Sense::hover());
                         // Right to left: its rows from the right (egui runs a row in a layout aligned
                         // right from the right), File first.
                         let rtl = i18n::current().rtl();
@@ -406,6 +470,25 @@ impl MailApp {
                             crate::keytips::on_ribbon(ui, |ui| self.ribbon(ui, acts))
                         });
                         super::ribbon::card_under_ribbon(ui, &t, room);
+                        // A right-click anywhere on it, on a button too (theirs is a click alone):
+                        // Customize toolbar, as Outlook's, where it was clicked.
+                        let drawn = ui.min_rect();
+                        let layer = ui.layer_id();
+                        let ctx = ui.ctx().clone();
+                        let menu = egui::Id::unique("ribbon-menu");
+                        // Where it was, read first: the context can't be asked within its input.
+                        let at = ctx.input(|i| i.pointer.secondary_clicked().then(|| i.pointer.interact_pos()).flatten());
+                        if let Some(at) = at.filter(|p| drawn.contains(*p) && ctx.layer_id_at(*p) == Some(layer)) {
+                            ctx.data_mut(|d| d.insert_temp(menu, at));
+                            egui::Popup::open_id(&ctx, menu);
+                        }
+                        if let Some(at) = ctx.data(|d| d.get_temp::<egui::Pos2>(menu)) {
+                            crate::menus::drop_down(&back)
+                                .id(menu)
+                                .open_memory(None)
+                                .at_position(at)
+                                .show(|ui| crate::app::customize_menu(ui, &self.session, acts));
+                        }
                         let fit = ui.ctx().data_mut(|d| std::mem::take(d.get_temp_mut_or_default::<widgets::RibbonFit>(id)));
                         self.ui.ribbon_rect = Some(ui.min_rect());
                         let from = fit.fit(room, rtl);
@@ -423,6 +506,12 @@ impl MailApp {
                 egui::Panel::top("update-bar")
                     .frame(egui::Frame::new().fill(t.accent_soft).inner_margin(Margin::symmetric(12, 6)).stroke(egui::Stroke::new(1.0, t.border)))
                     .show(ui, |ui| self.update_bar(ui, acts));
+            }
+            // How the update installed as MailCraft last closed ended.
+            if self.ui.update_outcome.is_some() {
+                egui::Panel::top("update-outcome-bar")
+                    .frame(egui::Frame::new().fill(t.accent_soft).inner_margin(Margin::symmetric(12, 6)).stroke(egui::Stroke::new(1.0, t.border)))
+                    .show(ui, |ui| self.update_outcome_bar(ui));
             }
             // MailCraft's earlier Flatpak, whose mail came over at this start, still installed.
             if self.ui.old_flatpak.is_some() {
@@ -448,12 +537,10 @@ impl MailApp {
                     });
             }
         }
-        egui::Panel::bottom("status")
-            .exact_size(26.0)
-            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(10, 3)).stroke(egui::Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                self.status_bar(ui);
-            });
+        // What needs you now, as a bar over the panes (`activity/info_bar.rs`); work under way
+        // is the Activity button's. A status bar along the bottom said the list's counts and
+        // "All folders are up to date" all the time, which Windows' own apps don't.
+        self.info_bar(ui);
     }
 
     /// The main window's panes: the File page, the welcome with no account yet, or the module's
@@ -475,7 +562,8 @@ impl MailApp {
             let rtl = i18n::current().rtl();
             let start = |id: &'static str| if rtl { egui::Panel::right(id) } else { egui::Panel::left(id) };
             // Minimized: a narrow strip with the way back and the modules, as Outlook's. Between
-            // the two, the pane slides (or changes at once, with animations off).
+            // the two, the pane slides (or changes at once, with animations off). Every module
+            // alike, Notes too, so the modules' buttons stay where they are (issue #387).
             let mut expanded = !self.session.prefs.folder_pane_minimized;
             let strip =
                 start("nav-min").resizable(false).exact_size(52.0).frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(4, 8)));
@@ -488,7 +576,9 @@ impl MailApp {
                 .resizable(true)
                 .default_size(self.ui.pane_sizes.folders.unwrap_or(if module == Module::Mail { 230.0 } else { 260.0 }))
                 .size_range(170.0..=most_nav)
-                .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(6, 8)));
+                // The folders close to the edge, as their rows are; the other modules' side panes
+                // (a month, the calendars, people) 12 points in (6, against the panes' 14).
+                .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(if module == Module::Mail { 6 } else { 12 }, 8)));
             let nav = egui::Panel::show_switched(ui, &mut expanded, strip, full, |ui, wide| {
                 if !wide {
                     ui.vertical_centered(|ui| {
@@ -506,9 +596,9 @@ impl MailApp {
                 });
                 // Minimize, as Outlook's ‹ at the top of its folder pane: in Mail at the end of
                 // the folders' first row (issue #188: a row of its own left a strip above them),
-                // elsewhere above the pane.
+                // elsewhere above the pane, at its end (its left in Arabic and Hebrew, as Mail's).
                 if module != Module::Mail {
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    ui.with_layout(crate::bidi::row_from_end(Align::Min), |ui| {
                         let chevron = if rtl { Icon::ChevronRight } else { Icon::ChevronLeft };
                         if widgets::tiny_icon_button(ui, chevron, "Minimize the folder pane", &t).clicked() {
                             acts.push(Action::Run("view.folderPane", json!({"minimized": true})));
@@ -538,7 +628,9 @@ impl MailApp {
                 let least = if pane == ReadingPane::Right { LIST_LEAST + READING_LEAST } else { LIST_LEAST };
                 todo_bar::panel(&mut self.session, &mut self.ui, ui, least, acts);
             }
-            let list_frame = egui::Frame::new().fill(t.surface).stroke(egui::Stroke::new(1.0, t.border));
+            // No line of its own round it: the panels' lines between the panes are one each (with
+            // it, each was two, 2 points beside 1).
+            let list_frame = egui::Frame::new().fill(t.surface);
             // Calendar, People, Tasks and Notes: their pane fills the rest.
             let other: Option<fn(&Session, &mut UiState, &mut Ui, &mut Vec<Action>)> = match module {
                 Module::Calendar => Some(calendar::show),
@@ -591,7 +683,9 @@ impl MailApp {
                         self.ui.panes.extend([(Pane::List, above.response.rect), (Pane::Reading, reading.response.rect)]);
                     }
                     ReadingPane::Off => {
-                        let writing = self.session.compose.is_some();
+                        // Written here, not in a window of its own: one popped out gives the list
+                        // back (issue #461: the main window was held on the message it answered).
+                        let writing = self.session.compose.as_ref().is_some_and(|c| compose_inline(c, ui.ctx()));
                         let main = egui::CentralPanel::default().frame(list_frame).show(ui, |ui| {
                             if writing {
                                 reading::show(&mut self.session, &mut self.ui, ui, acts);
@@ -612,6 +706,83 @@ impl MailApp {
     fn end_frame(&mut self, ui: &mut Ui, mut acts: Vec<Action>) {
         let ctx = ui.ctx().clone();
         let t = self.ui.tokens;
+        self.recheck_names(&mut acts);
+        self.refresh_dialog(&ctx);
+        self.dialog_keeps_to_its_message();
+        let about = self.ui.dialog_about.as_ref().map(|a| a.id);
+        // A message window's own dialogs show in that window: the message it's for, else the one
+        // acted on, is written in a window of its own.
+        let dialog_in_window = self
+            .ui
+            .dialog_for
+            .or(about)
+            .or(self.session.compose.as_ref().map(|c| c.id))
+            .and_then(|id| self.session.all_composes().find(|c| c.id == id))
+            .is_some_and(|c| !compose_inline(c, &ctx));
+        // An item opened, in a window of its own beside this one (issue #370).
+        let item = self.item_windows_take(&ctx);
+        if let (Some(kind), Some(title)) = (item, self.ui.item.as_ref().map(Dialog::window_title)) {
+            self.item_window(&ctx, kind, title, &mut acts);
+        }
+        if let Some(mut d) = self.ui.dialog.take() {
+            if dialog_in_window && d.for_compose() {
+                self.ui.dialog = Some(d);
+            } else {
+                // One about a message being written: shown with that one at hand, and what it
+                // asks for done to that one, whatever else is done first.
+                let about = about.filter(|id| d.for_compose() && self.use_compose(*id));
+                let mut asked = Vec::new();
+                // Its boxes of people suggest from the session, which drawing it can't change.
+                d.refresh_people(&mut self.session, &mut asked);
+                let keep = dialogs::show(&ctx, &mut d, &self.session, &mut self.ui.pictures, &t, &mut asked);
+                // Looked at as it's answered, which closes it.
+                let keep = self.answers_its_message(&d, &mut asked) && keep;
+                acts.extend(Action::all_for(about, asked));
+                if keep && self.ui.dialog.is_none() {
+                    self.ui.dialog = Some(d);
+                } else if !keep && self.ui.dialog.is_none() {
+                    self.ui.dialog = d.returns_to();
+                }
+            }
+        }
+        self.item_windows_settle(&ctx, item);
+        // The window's resize edges, over everything, when it has no system frame to resize by;
+        // its title bar over a dialog holding the window.
+        if self.services.own_title_bar() {
+            super::caption::over_a_modal(&ctx, &t);
+            super::caption::resize_zones(ui);
+        }
+        self.toasts(&ctx);
+        // Cut, Copy and Paste on a right-click in the window's text boxes, its dialogs' too.
+        super::text_box_menu(&ctx);
+        self.activity_panel(&ctx);
+        // Commands AI agents asked to run, waiting for the user (issue #255).
+        self.agents_asking_window(&ctx);
+        crate::a11y::said(&ctx);
+        self.undo_bar(&ctx);
+        self.send_receive_window(&ctx);
+        // Calendar reminders: the desktop told of each as it comes, and their window, when it's
+        // in MailCraft's (`logic` opens one of its own).
+        self.remind(&ctx, false, &mut acts);
+        self.after_drawing(&ctx, acts);
+        self.tell_before_zooming(&ctx);
+        let busy = self.session.accounts.iter().any(|a| matches!(a.status, SyncStatus::Connecting | SyncStatus::Syncing { .. }));
+        ctx.request_repaint_after(std::time::Duration::from_secs(if busy || self.ui.toast.is_some() { 1 } else { 20 }));
+        // A message shown waits to be marked read: woken at its time (issue #304), a moment
+        // past it (the clock counts whole seconds).
+        if let Some(secs) = self.session.read_due_in() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(secs).saturating_add(std::time::Duration::from_millis(50)));
+        }
+    }
+
+    /// The dialogs that follow the session, brought up to date before they're drawn (in the main
+    /// window, or a message's own).
+    pub(crate) fn refresh_dialog(&mut self, ctx: &egui::Context) {
+        self.dialog_keeps_to_listed();
+        // Invitations in the Inbox: looked for in the session (issue #237).
+        if let Some(Dialog::WaitingInvites(f)) = self.ui.dialog.as_mut() {
+            f.refresh(&mut self.session, ctx.input(|i| i.time));
+        }
         // The address book reads the session's people.
         if let Some(Dialog::SelectNames(f)) = self.ui.dialog.as_mut()
             && (f.stale || f.directory_rev != self.session.directory.rev)
@@ -627,6 +798,11 @@ impl MailApp {
             // The person selected stays selected when answers come in and the list moves.
             let picked = f.selected.and_then(|i| f.list.get(i)).map(|a| a.email.clone());
             f.list = self.session.address_book(&f.source, &f.query);
+            f.details = f
+                .list
+                .iter()
+                .map(|a| self.session.directory_details(&a.email).map(|(t, d)| (t.to_string(), d.to_string())).unwrap_or_default())
+                .collect();
             f.selected = picked.and_then(|e| f.list.iter().position(|a| a.email.eq_ignore_ascii_case(&e)));
             let asks = f.directory && (f.source == "all" || f.source == "directory");
             f.searching = asks && self.session.directory_pending(&f.query);
@@ -635,71 +811,42 @@ impl MailApp {
             f.directory_rev = self.session.directory.rev;
             f.stale = false;
         }
-        // A message window's own dialogs show in that window.
-        let in_window = self.session.compose.as_ref().is_some_and(|c| !compose_inline(c, &ctx));
-        if let Some(mut d) = self.ui.dialog.take() {
-            if in_window && d.for_compose() {
-                self.ui.dialog = Some(d);
-            } else {
-                let keep = dialogs::show(&ctx, &mut d, &self.session, &mut self.ui.pictures, &t, &mut acts);
-                if keep && self.ui.dialog.is_none() {
-                    self.ui.dialog = Some(d);
-                }
-            }
-        }
-        // The window's resize edges, over everything, when it has no system frame to resize by;
-        // its title bar over a dialog holding the window.
-        if self.services.own_title_bar() {
-            super::caption::over_a_modal(&ctx, &t);
-            super::caption::resize_zones(ui);
-        }
-        self.toasts(&ctx);
-        crate::a11y::said(&ctx);
-        self.undo_bar(&ctx);
-        self.send_receive_window(&ctx);
-        // Calendar reminders: the window, and the desktop told of each as it comes. A message's
-        // own page leaves them to the main window's (each page would tell of them again).
-        if self.ui.page_message.is_none() {
-            // Flagged mail's (gap 9) are found in every folder's flagged mail, read a folder a
-            // frame as the To-Do Bar reads it, when there may be some.
-            if self.session.mail_reminders_wanted() && self.session.todo_step() {
-                ctx.request_repaint();
-            }
-            for r in reminders::refresh(&mut self.ui.reminders, &self.session, false) {
-                let when = if r.all_day { String::new() } else { crate::calendar::hm(r.start, &self.session) };
-                self.services.notify(&r.summary, &if r.location.is_empty() { when } else { format!("{when} · {}", r.location) });
-            }
-            reminders::show(&ctx, &mut self.ui.reminders, &self.session, &t, &mut acts);
-            if reminders::showing(&self.ui.reminders) {
-                ctx.request_repaint_after(std::time::Duration::from_secs(15));
-            }
+    }
+
+    /// What ends a pass of the main window or of a window of its own, after drawing: the people
+    /// shown asked after, the pictures asked for, the actions run and the work they ask for sent.
+    pub(crate) fn after_drawing(&mut self, ctx: &egui::Context, acts: Vec<Action>) {
+        // The people shown: their photos asked after (issue #223).
+        if let Some(shown) = crate::photos::take_shown(ctx) {
+            self.session.want_photos(&shown);
         }
         // Video thumbnails the cards asked for.
         for (path, (frame, _)) in self.ui.video_frames.iter_mut().filter(|(_, (f, _))| *f == VideoFrame::Pending) {
             *frame = self.services.video_frame(path);
         }
         crate::reading::bound_video_frames(&mut self.ui);
-        self.pictures_drawn(&ctx);
-
+        self.pictures_drawn(ctx);
         // A search a command started here (the box's, once the typing pauses) runs after the
         // frame was drawn and takes none of its units there: the next frame steps and shows it
         // now, not at the next wake (the settings tick: on a real file the results waited 2–5 s).
         let mut searched = false;
-        for a in acts {
+        for a in &acts {
             searched |= matches!(a, Action::Run(id, _) if id.starts_with("search")) || matches!(a, Action::Search(_));
-            self.act(a);
         }
+        self.act_all(acts);
         if searched || self.session.search_progress().is_some_and(|p| !p.done) {
             ctx.request_repaint();
         }
-        self.send_body_work(&ctx);
-        self.send_html_work(&ctx);
+        self.send_body_work(ctx);
+        self.send_html_work(ctx);
         self.flush_jobs();
         if std::mem::take(&mut self.ui.focus_main) {
             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
-        self.tell_before_zooming(&ctx);
-        let busy = self.session.accounts.iter().any(|a| matches!(a.status, SyncStatus::Connecting | SyncStatus::Syncing { .. }));
-        ctx.request_repaint_after(std::time::Duration::from_secs(if busy || self.ui.toast.is_some() { 1 } else { 20 }));
+        // A dialog answered is for no message any more: the next one opened for the main
+        // window's showed in the window the last was for.
+        if self.ui.dialog.is_none() {
+            (self.ui.dialog_for, self.ui.dialog_about) = (None, None);
+        }
     }
 }

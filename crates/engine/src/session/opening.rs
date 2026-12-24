@@ -7,9 +7,13 @@ pub(crate) const UNREADABLE: &str = "this message could not be read";
 
 mod files;
 pub(crate) use files::OpenedFile;
+mod in_window;
+pub(crate) use in_window::{StoodIn, folder_message};
 mod pictures;
 mod selecting;
 mod source;
+mod stepping;
+pub(crate) use selecting::Chosen;
 pub use selecting::Toward;
 #[cfg(test)]
 pub(crate) use source::source_lines;
@@ -68,6 +72,7 @@ impl Session {
         self.selection.clear();
         self.focus = None;
         self.anchor = None;
+        self.heading = None;
         self.reading = None;
         self.leave_reading(None);
         self.refresh_list();
@@ -107,6 +112,13 @@ impl Session {
         }
     }
 
+    /// Seconds until the message waiting in the reading pane is marked read, while one is: the
+    /// window wakes then (issue #304), not at its next look.
+    pub fn read_due_in(&self) -> Option<u64> {
+        let (_, at) = self.read_due.as_ref()?;
+        Some(u64::try_from(at.saturating_sub(self.clock.now)).unwrap_or(0))
+    }
+
     /// How many times a message was shown in the reading pane (each one read from the cache and
     /// parsed): a held arrow key is one per frame, whatever the key repeat rate.
     pub fn messages_shown(&self) -> u64 {
@@ -116,6 +128,43 @@ impl Session {
     /// Select one message and show it in the reading pane (marked read as the options say).
     pub fn open_message(&mut self, key: &MessageKey) {
         self.show_message(key, true);
+    }
+
+    /// Whether an AI agent's command, stepping through the list, may open `key`: refused in an
+    /// account kept from agents (found in the tenth review: in All inboxes, or a search's
+    /// results, Next and Next unread opened their messages, marked read on the server).
+    pub(crate) fn agent_steps_to(&self, key: &MessageKey) -> Result<(), CmdError> {
+        if self.reaches(&key.account) {
+            return Ok(());
+        }
+        Err(CmdError::Disabled("the next message is in an account kept from AI agents".into()))
+    }
+
+    /// Show a message where it is (issue #273: its new-mail notification clicked): its folder
+    /// open unless the list shows it already (a unified Inbox, a search), the Focused or Other tab
+    /// that has it, a filter hiding it lifted, and it selected and shown. One no longer there
+    /// (moved, deleted) is said.
+    pub fn reveal_message(&mut self, key: &MessageKey) -> CmdResult {
+        let gone = || CmdError::Failed("that message isn't there any more".into());
+        if self.index_of(key).is_none() {
+            if self.folder(&key.account, &key.folder).is_none() {
+                return Err(gone());
+            }
+            self.open_view(View::Folder { account: key.account.clone(), folder: key.folder.clone() });
+        }
+        if self.index_of(key).is_none() && self.focus_split() {
+            self.focus_other = !self.focus_other;
+            self.refresh_list();
+        }
+        if self.index_of(key).is_none() && self.filter != ListFilter::All {
+            self.filter = ListFilter::All;
+            self.refresh_list();
+        }
+        if self.index_of(key).is_none() {
+            return Err(gone());
+        }
+        self.open_message(key);
+        Ok(serde_json::json!({"key": key.to_id()}))
     }
 
     /// Select one message and show it; `mark`: as the reading options say (else left as it is).
@@ -129,6 +178,7 @@ impl Session {
         self.selection = vec![key.clone()];
         self.focus = Some(key.clone());
         self.anchor = Some(key.clone());
+        self.heading = None;
         let thread = self.thread_of(key);
         let aside = self.sent_aside(key, &thread);
         self.reading = Some(Reading { key: key.clone(), parsed: None, error: None, thread, aside, warning: None, security: None, text_first: false });
@@ -145,7 +195,9 @@ impl Session {
         // With the reading pane off, a chosen message isn't shown at all: only opening it in its
         // own window reads it (#146, mail passed over with the arrow keys was marked read).
         let shown = self.prefs.reading_pane != ReadingPane::Off;
-        if mark && unread && shown && self.prefs.mark_read_on_open {
+        // Nor in a folder chosen to keep its mail unread there (#203).
+        let kept = self.unread_folder_of(&key.account, &key.folder).is_some();
+        if mark && unread && shown && self.prefs.mark_read_on_open && !kept {
             match (self.prefs.read_in_pane, self.prefs.read_after_secs) {
                 (ReadInPane::Shown, 0) => self.mark_seen(key),
                 (ReadInPane::Shown, secs) => self.read_due = Some((key.clone(), self.clock.now.saturating_add(i64::from(secs.min(3600))))),
@@ -165,38 +217,92 @@ impl Session {
         if key.account == OPENED_FILE && !self.windows.iter().any(|w| &w.key == key) {
             return Err(CmdError::Params(format!("`{}` is not open", key.to_id())));
         }
+        // One that couldn't be read or downloaded is asked for again (its window's Try again).
+        if let Some(at) = self.windows.iter().position(|w| &w.key == key && w.error.is_some()) {
+            let again = self.window_reading(key);
+            if let Some(w) = self.windows.get_mut(at) {
+                *w = again;
+            }
+        }
         if !self.windows.iter().any(|w| &w.key == key) {
             if self.windows.len() >= MAX_WINDOWS {
                 self.windows.remove(0);
             }
-            let cached = self.body_raw(key);
-            let mut w = Reading {
-                key: key.clone(),
-                parsed: None,
-                error: None,
-                thread: Vec::new(),
-                aside: Vec::new(),
-                warning: None,
-                security: None,
-                text_first: false,
-            };
-            match cached {
-                Some(raw) => {
-                    let (shown, security) = self.unwrap(key, &raw);
-                    w.parsed = self.parse_for_reading(key, &shown);
-                    w.error = w.parsed.is_none().then(|| UNREADABLE.to_string());
-                    let from = w.parsed.as_ref().map(|p| (p.from.clone(), p.bulk));
-                    w.warning = from.and_then(|(from, bulk)| self.message_warning(key, &from, bulk));
-                    w.security = security;
-                }
-                None => self.jobs.push(Job::FetchBody { key: key.clone() }),
-            }
+            let w = self.window_reading(key);
             self.windows.push(w);
             self.forget_closed_files();
             // Opened on its own (a double-click): read, whatever the reading pane does.
             self.mark_seen(key);
         }
         Ok(serde_json::json!({"key": key.to_id(), "windows": self.windows.len()}))
+    }
+
+    /// Message `key` as its window shows it: read from the cache, or asked for.
+    fn window_reading(&mut self, key: &MessageKey) -> Reading {
+        let mut w = Reading {
+            key: key.clone(),
+            parsed: None,
+            error: None,
+            thread: Vec::new(),
+            aside: Vec::new(),
+            warning: None,
+            security: None,
+            text_first: false,
+        };
+        match self.body_raw(key) {
+            Some(raw) => {
+                let (shown, security) = self.unwrap(key, &raw);
+                w.parsed = self.parse_for_reading(key, &shown);
+                w.error = w.parsed.is_none().then(|| UNREADABLE.to_string());
+                let from = w.parsed.as_ref().map(|p| (p.from.clone(), p.bulk));
+                w.warning = from.and_then(|(from, bulk)| self.message_warning(key, &from, bulk));
+                w.security = security;
+                // Its subject changed here, waiting for the server or over the one protected
+                // inside (issue #392).
+                let protected = w.security.as_ref().is_some_and(|s| s.headers);
+                if let Some(p) = w.parsed.as_mut()
+                    && let Some(subject) = self.subject_instead(key, &p.subject, protected)
+                {
+                    if let Some(sec) = w.security.as_mut().filter(|s| s.headers) {
+                        sec.protected_subject.get_or_insert_with(|| p.subject.clone());
+                    }
+                    Arc::make_mut(p).subject = subject;
+                }
+            }
+            None => self.jobs.push(Job::FetchBody { key: key.clone() }),
+        }
+        w
+    }
+
+    /// The message `by` rows from `key` in the list, in the order it shows them (a conversation
+    /// as its row, or its messages where it's opened out): where the window showing `key` goes on
+    /// to (issue #391). `None` past either end, or for a message not in the list.
+    pub fn window_neighbour(&self, key: &MessageKey, by: i64) -> Option<MessageKey> {
+        let at = i64::try_from(self.msg_row_of(key)?).ok()?;
+        let to = usize::try_from(at.checked_add(by)?).ok()?;
+        self.row_key(to).filter(|k| *k != key).cloned()
+    }
+
+    /// The window showing `key` shows the message `by` rows from it in the list instead
+    /// ([`Session::window_neighbour`]), read as a message opened in its window is; one open in
+    /// another window already is shown here, that window closed.
+    pub fn step_window(&mut self, key: &MessageKey, by: i64) -> CmdResult {
+        let at = self.windows.iter().position(|w| &w.key == key).ok_or_else(|| CmdError::Params(format!("`{}` is not open", key.to_id())))?;
+        let to = self.window_neighbour(key, by).ok_or_else(|| CmdError::Disabled("there's no message there in the list".into()))?;
+        let w = self.window_reading(&to);
+        let at = match self.windows.iter().position(|w| w.key == to) {
+            Some(other) => {
+                self.windows.remove(other);
+                if other < at { at.saturating_sub(1) } else { at }
+            }
+            None => at,
+        };
+        if let Some(slot) = self.windows.get_mut(at) {
+            *slot = w;
+        }
+        self.forget_closed_files();
+        self.mark_seen(&to);
+        Ok(serde_json::json!({"key": to.to_id()}))
     }
 
     pub fn close_window(&mut self, key: &MessageKey) {
@@ -227,7 +333,7 @@ impl Session {
 
     pub(super) fn show_body(&mut self, key: &MessageKey, raw: &[u8]) {
         // Signed or encrypted: what's inside is what's shown, the protection said beside it.
-        let shown = self.reading.as_ref().is_some_and(|r| &r.key == key) || self.windows.iter().any(|w| &w.key == key && w.parsed.is_none());
+        let shown = self.panes().any(|r| &r.key == key) || self.windows.iter().any(|w| &w.key == key && w.parsed.is_none());
         let (raw, security) = if shown { self.unwrap(key, raw) } else { (std::borrow::Cow::Borrowed(raw), None) };
         let text_first = mime::is_text_first(&raw);
         self.show_ready(key, &raw, None, text_first, security);
@@ -256,22 +362,19 @@ impl Session {
         }
         self.windows = windows;
         // Only the open message is laid out (bodies downloaded ahead aren't, each costing time).
-        if self.reading.as_ref().is_some_and(|r| &r.key == key)
-            && let parsed = parsed.unwrap_or_else(|| self.parse_for_reading(key, raw))
-            && let Some(r) = self.reading.as_mut()
-        {
-            r.error = if parsed.is_none() { Some(UNREADABLE.into()) } else { None };
-            r.parsed = parsed;
-            r.security = security;
-            r.text_first = text_first;
-        }
-        let from = self.reading.as_ref().filter(|r| &r.key == key).and_then(|r| r.parsed.as_ref()).map(|p| (p.from.clone(), p.bulk));
-        if let Some((from, bulk)) = from {
-            let warning = self.message_warning(key, &from, bulk);
-            if let Some(r) = self.reading.as_mut() {
-                r.warning = warning;
+        if self.panes().any(|r| &r.key == key) {
+            let parsed = parsed.unwrap_or_else(|| self.parse_for_reading(key, raw));
+            let from = parsed.as_ref().map(|p| (p.from.clone(), p.bulk));
+            let warning = from.and_then(|(from, bulk)| self.message_warning(key, &from, bulk));
+            for r in self.panes_mut().filter(|r| &r.key == key) {
+                r.error = parsed.is_none().then(|| UNREADABLE.to_string());
+                r.parsed.clone_from(&parsed);
+                r.warning.clone_from(&warning);
+                r.security.clone_from(&security);
+                r.text_first = text_first;
             }
         }
+        self.show_subject_waiting(key);
         self.request_pictures();
     }
 }

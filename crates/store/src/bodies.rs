@@ -183,6 +183,21 @@ impl Store {
         self.files.write(&self.body_path(key), raw)
     }
 
+    /// A message's source kept here written again as `change` makes it (its subject changed,
+    /// issue #392): whether there was one. One that's only its text first is MailCraft's, not
+    /// the message: `keep` says which to leave as they are.
+    pub fn rewrite_body(&self, key: &MessageKey, keep: impl Fn(&[u8]) -> bool, change: impl Fn(&[u8]) -> Vec<u8>) -> Result<bool> {
+        let Some(raw) = self.load_body(key)? else { return Ok(false) };
+        if keep(&raw) {
+            return Ok(false);
+        }
+        let new = change(&raw);
+        if new != raw {
+            self.write_body(key, &new)?;
+        }
+        Ok(true)
+    }
+
     /// Many message sources at once: one transaction for all of them in a data file (importing
     /// hundreds of thousands, a commit each spent most of the time waiting for the disk). Each is
     /// compressed before the transaction starts, so the data file is held only to store them.
@@ -383,6 +398,18 @@ impl Store {
         let _ = self.files.remove_file(&self.body_path(key));
     }
 
+    /// The sources of `keys` (`account`'s) removed together: in a data file, one transaction not
+    /// waited for, where each was one of its own. One that isn't there is no matter.
+    pub fn remove_bodies(&self, account: &str, keys: &[MessageKey]) {
+        let paths: Vec<PathBuf> = keys.iter().filter(|k| k.account == account).map(|k| self.body_path(k)).collect();
+        if paths.is_empty() {
+            return;
+        }
+        if let Err(e) = self.files.replace(&self.account_dir(account), None, &paths, false) {
+            log::warn!("{account}: {} sources not removed: {e}", paths.len());
+        }
+    }
+
     pub fn load_ops(&self, account: &str) -> Result<Vec<Op>> {
         self.read_json(&self.account_dir(account).join("ops.json"))
     }
@@ -460,6 +487,29 @@ impl Store {
             .collect();
         items.sort_by_key(|i| (i.queued, i.id));
         items
+    }
+
+    /// [`Store::outbox`]'s, each with its source; an error when any can't be read, rather than
+    /// the others without it.
+    pub fn outbox_whole(&self, account: &str) -> Result<Vec<(OutboxItem, Vec<u8>)>> {
+        let (dir, items) = (self.outbox_dir(account), self.outbox(account));
+        let files = self.files.list(&dir);
+        let there = |name: &str| files.iter().any(|(n, _)| n == name);
+        for (name, path) in &files {
+            let Some(id) = name.strip_suffix(".json").filter(|id| there(&format!("{id}.eml")) && !there(&format!("{id}{GONE}"))) else { continue };
+            if !items.iter().any(|i| i.id.to_string() == id) {
+                let bytes = self.files.read(path).map_err(io_err(path))?;
+                serde_json::from_slice::<OutboxItem>(&bytes).map_err(|source| StoreError::Json { path: path.display().to_string(), source })?;
+            }
+        }
+        items
+            .into_iter()
+            .map(|i| {
+                let path = dir.join(format!("{}.eml", i.id));
+                let raw = self.files.read(&path).map_err(io_err(&path))?;
+                Ok((i, raw))
+            })
+            .collect()
     }
 
     pub fn outbox_raw(&self, account: &str, id: u64) -> Option<Vec<u8>> {

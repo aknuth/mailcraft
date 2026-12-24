@@ -34,11 +34,13 @@ pub use url::{Url, pct};
 
 mod client;
 mod mailboxes;
+mod replace;
 mod search;
 mod state;
 mod sync;
 pub use client::Client;
 pub use mailboxes::{Mailbox, folders, list_folders, name_special};
+pub use replace::set_subject;
 pub use search::*;
 pub use state::*;
 pub use sync::{sync_folder, sync_folder_as};
@@ -119,6 +121,12 @@ impl Request {
     pub fn header(mut self, name: &str, value: &str) -> Request {
         self.headers.push((name.into(), value.into()));
         self
+    }
+
+    /// With the `Authorization` header `auth`, when there's one (none: the site's own sign-in
+    /// goes with the request instead, issue #457).
+    pub fn authorized(self, auth: &str) -> Request {
+        if auth.is_empty() { self } else { self.header("Authorization", auth) }
     }
 }
 
@@ -314,6 +322,8 @@ pub async fn apply_remote<H: Http>(c: &Client<H>, st: &State, op: &Op) -> Result
             c.set_emails(update, Vec::new()).await
         }
         Op::Expunge { keys } => c.set_emails(Map::new(), ids(keys).into_iter().map(|(id, _)| id).collect()).await,
+        // Made with its source and the numbering kept: [`set_subject`].
+        Op::SetSubject { .. } => Err(Error::Bad("a subject is changed with its source (set_subject)".into())),
         Op::CreateFolder { path } => {
             let (parent, name) = st.split_path(path)?;
             c.set_mailboxes(json!({"create": {"f": {"name": name, "parentId": parent}}})).await.map(|_| ())

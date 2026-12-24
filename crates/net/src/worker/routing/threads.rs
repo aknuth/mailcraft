@@ -29,7 +29,7 @@ impl Pool {
             let error = format!("signing in with {} isn't set up in this copy of MailCraft", account.oauth.as_deref().unwrap_or("that provider"));
             return self.sink.emit(Event::Status { account: account.id, status: SyncStatus::NeedsPassword { error } });
         };
-        let (sink, creds, id) = (self.sink.clone(), self.creds.clone(), account.id.clone());
+        let (sink, creds, id) = (self.sink_of(&account.id), self.creds.clone(), account.id.clone());
         let spawned = spawn("mail-sign-in", move || {
             let mut open = |url: &str| -> std::result::Result<(), String> {
                 sink.emit(Event::OpenUrl { url: url.to_string() });
@@ -37,9 +37,11 @@ impl Pool {
             };
             match crate::oauth::authorize(&p, &account.email, &mut open, Duration::from_secs(5 * 60)) {
                 Ok(t) => match t.refresh {
-                    Some(r) => match creds.set(&account, &r) {
-                        Ok(()) => sink.emit(Event::SignedIn { account: account.id, user: t.user }),
-                        Err(e) => sink.emit(Event::Status {
+                    Some(r) => match sink.while_on(|| creds.set(&account, &r)) {
+                        // Removed, or moved to Microsoft Graph, which signs in anew.
+                        None => log::info!("{}: signed in too late: the account isn't that one any more", account.id),
+                        Some(Ok(())) => sink.emit(Event::SignedIn { account: account.id, user: t.user }),
+                        Some(Err(e)) => sink.emit(Event::Status {
                             account: account.id,
                             status: SyncStatus::NeedsPassword { error: format!("the sign-in couldn't be kept in the keychain: {e}") },
                         }),
@@ -67,7 +69,7 @@ impl Pool {
             let error = "only an Exchange Online account signed in with Microsoft asks for this".to_string();
             return self.sink.emit(Event::DirectoryAllowed { account: account.id, error: Some(error) });
         };
-        let (sink, creds, id) = (self.sink.clone(), self.creds.clone(), account.id.clone());
+        let (sink, creds, id) = (self.sink_of(&account.id), self.creds.clone(), account.id.clone());
         let spawned = spawn("mail-directory-consent", move || {
             let mut open = |url: &str| -> std::result::Result<(), String> {
                 sink.emit(Event::OpenUrl { url: url.to_string() });
@@ -75,9 +77,9 @@ impl Pool {
             };
             let error = match crate::oauth::authorize(&p, &account.email, &mut open, Duration::from_secs(5 * 60)) {
                 Ok(t) => match t.refresh {
-                    Some(r) => creds
-                        .set_secret(&account, DIRECTORY_SECRET, &r)
-                        .err()
+                    Some(r) => sink
+                        .while_on(|| creds.set_secret(&account, DIRECTORY_SECRET, &r))
+                        .and_then(|kept| kept.err())
                         .map(|e| format!("the permission couldn't be kept in the keychain: {e}")),
                     None => Some(format!("{} gave no lasting permission; try again", p.name)),
                 },
@@ -287,10 +289,10 @@ impl Pool {
 
     /// The servers for an address being set up (autoconfiguration), looked for on a thread of
     /// its own.
-    pub(super) fn discover(&self, email: String) {
+    pub(super) fn discover(&self, email: String, rules: mailcraft_model::DiscoverRules) {
         let (sink, asked) = (self.sink.clone(), email.clone());
         let spawned = spawn("mail-discover", move || {
-            let found = crate::autoconfig::discover(&email);
+            let found = crate::autoconfig::discover_by(&email, &rules);
             let (config, source) = match found {
                 Some(f) => (Some(Box::new(f.config)), f.source),
                 None => (None, String::new()),
@@ -301,6 +303,28 @@ impl Pool {
             // Nothing found: the user fills the servers in.
             log::warn!("autoconfiguration: {e}");
             self.sink.emit(Event::Discovered { email: asked, config: None, source: String::new() });
+        }
+    }
+
+    /// The servers an account's mail service gives where its certificate is for them (issue
+    /// #402), looked for on a thread of its own: the account's may be busy failing to connect.
+    pub(super) fn find_provider_servers(
+        &self,
+        account: String,
+        email: String,
+        host: String,
+        names: Vec<String>,
+        rules: mailcraft_model::DiscoverRules,
+    ) {
+        let (sink, asked) = (self.sink.clone(), (account.clone(), host.clone()));
+        let spawned = spawn("mail-provider", move || {
+            let found = crate::autoconfig::provider_servers(&email, &names, &rules);
+            sink.emit(Event::ProviderServers { account, host, imap: found.imap, pop: found.pop, smtp: found.smtp });
+        });
+        if let Err(e) = spawned {
+            log::warn!("the mail service's servers: {e}");
+            let (account, host) = asked;
+            self.sink.emit(Event::ProviderServers { account, host, imap: None, pop: None, smtp: None });
         }
     }
 }

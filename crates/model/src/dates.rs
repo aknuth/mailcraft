@@ -25,6 +25,10 @@ pub struct Clock {
     /// How dates and times are written (issue #46).
     #[serde(skip)]
     pub style: DateStyle,
+    /// The weekday weeks start on (issue #444, Outlook's First day of week): 0 Monday … 6
+    /// Sunday.
+    #[serde(skip)]
+    pub first_day: u32,
 }
 
 /// How dates are written (issue #46): the order of a date's day, month and year, the clock, and
@@ -60,10 +64,13 @@ pub enum DateOrder {
     MonthDayYear,
     /// `28.10.2026`, as much of Europe writes it.
     DayMonthYearDots,
+    /// `2026.10.28`, the year first, as Hungary writes it.
+    YearMonthDayDots,
 }
 
 impl DateOrder {
-    pub const ALL: [DateOrder; 4] = [DateOrder::Iso, DateOrder::DayMonthYear, DateOrder::MonthDayYear, DateOrder::DayMonthYearDots];
+    pub const ALL: [DateOrder; 5] =
+        [DateOrder::Iso, DateOrder::DayMonthYear, DateOrder::MonthDayYear, DateOrder::DayMonthYearDots, DateOrder::YearMonthDayDots];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -71,6 +78,7 @@ impl DateOrder {
             DateOrder::DayMonthYear => "dmy",
             DateOrder::MonthDayYear => "mdy",
             DateOrder::DayMonthYearDots => "dmy.",
+            DateOrder::YearMonthDayDots => "ymd.",
         }
     }
 
@@ -85,6 +93,7 @@ impl DateOrder {
             DateOrder::DayMonthYear => format!("{d:02}/{m:02}/{y:04}"),
             DateOrder::MonthDayYear => format!("{m:02}/{d:02}/{y:04}"),
             DateOrder::DayMonthYearDots => format!("{d:02}.{m:02}.{y:04}"),
+            DateOrder::YearMonthDayDots => format!("{y:04}.{m:02}.{d:02}"),
         }
     }
 
@@ -96,7 +105,18 @@ impl DateOrder {
 
 impl Clock {
     pub fn new(now: i64, offset: i32) -> Clock {
-        Clock { now, offset: offset.clamp(-14 * 3600, 14 * 3600), zone: None, style: DateStyle::default() }
+        Clock { now, offset: offset.clamp(-14 * 3600, 14 * 3600), zone: None, style: DateStyle::default(), first_day: 0 }
+    }
+
+    /// The same clock, its weeks starting on `first_day` (0 Monday … 6 Sunday; another number:
+    /// Monday).
+    pub fn weeks_from(self, first_day: u32) -> Clock {
+        Clock { first_day: if first_day < 7 { first_day } else { 0 }, ..self }
+    }
+
+    /// The first day of the week the local `day` is in, as this clock's weeks start.
+    pub fn week_of(&self, day: i64) -> i64 {
+        week_start(day, self.first_day)
     }
 
     /// The same clock in a time zone.
@@ -224,6 +244,35 @@ pub fn weekday_long(day: i64) -> &'static str {
     WEEKDAYS_LONG.get(weekday_index(day) as usize).copied().unwrap_or("")
 }
 
+/// The first day of the week `day` is in, weeks starting on the weekday `first` (0 Monday … 6
+/// Sunday; another number: Monday).
+pub fn week_start(day: i64, first: u32) -> i64 {
+    let first = if first < 7 { i64::from(first) } else { 0 };
+    day.saturating_sub((i64::from(weekday_index(day)) - first).rem_euclid(7))
+}
+
+/// The weekdays (0 Monday … 6 Sunday) in a week's order, from `first` (another number: Monday).
+pub fn week_days(first: u32) -> [u32; 7] {
+    let first = if first < 7 { first } else { 0 };
+    std::array::from_fn(|i| (first + i as u32) % 7)
+}
+
+/// The ISO-8601 week number of a row of seven days starting on `first_day`: that of the week most
+/// of them are in, which holds the row's middle day (the row's own when it starts on Monday).
+pub fn row_week(first_day: i64) -> u32 {
+    iso_week(first_day.saturating_add(3))
+}
+
+/// A date's ISO-8601 week number: weeks start on Monday and week 1 contains 4 January.
+pub fn iso_week(day: i64) -> u32 {
+    let thursday = day.saturating_sub(i64::from(weekday_index(day))).saturating_add(3);
+    let year = civil_from_days(thursday).0;
+    let jan4 = days_from_civil(year, 1, 4);
+    let first_monday = jan4.saturating_sub(i64::from(weekday_index(jan4)));
+    let week = thursday.saturating_sub(first_monday).div_euclid(7).saturating_add(1);
+    u32::try_from(week.clamp(1, 53)).unwrap_or(1)
+}
+
 /// A month's short English name (1 = `Jan`); nothing for a month no calendar has.
 pub fn month_short(month: u32) -> &'static str {
     month.checked_sub(1).and_then(|i| MONTHS.get(i as usize)).copied().unwrap_or("")
@@ -244,7 +293,7 @@ pub enum DateGroup {
     Future,
     Today,
     Yesterday,
-    /// Earlier this week (Monday-based); the weekday 0–6.
+    /// Earlier this week (as the clock's weeks start, issue #444); the weekday 0–6.
     ThisWeek(u32),
     LastWeek,
     TwoWeeksAgo,
@@ -257,11 +306,12 @@ pub enum DateGroup {
 
 impl DateGroup {
     pub fn of(t: i64, clock: &Clock) -> DateGroup {
-        DateGroup::of_day(clock.local_day(t), today(clock))
+        DateGroup::of_day(clock.local_day(t), today(clock), clock.first_day)
     }
 
-    /// The group of the local day `day` ([`Clock::local_day`]), `today` being today's.
-    pub fn of_day(day: i64, today: i64) -> DateGroup {
+    /// The group of the local day `day` ([`Clock::local_day`]), `today` being today's, weeks
+    /// starting on the weekday `first_day` (0 Monday … 6 Sunday).
+    pub fn of_day(day: i64, today: i64, first_day: u32) -> DateGroup {
         let diff = today - day;
         if diff < 0 {
             return DateGroup::Future;
@@ -272,7 +322,7 @@ impl DateGroup {
         if diff == 1 {
             return DateGroup::Yesterday;
         }
-        let week_start = today - i64::from(weekday_index(today));
+        let week_start = week_start(today, first_day);
         if day >= week_start {
             return DateGroup::ThisWeek(weekday_index(day));
         }
@@ -338,6 +388,19 @@ pub fn list_time(t: i64, clock: &Clock) -> String {
 pub fn full_time(t: i64, clock: &Clock) -> String {
     let c = civil(t, clock);
     format!("{} {} {}", weekday_name(&c), date_of(&c, clock.style), time_of(&c, clock.style))
+}
+
+/// A moment as the window shows one (the reading pane's date, a reminder, when a message will
+/// be sent): its day as the lists write one ([`day_short`]: `Fri Nov 27` this year, the whole
+/// date before then) and its time, so the reading pane and the list beside it agree; the whole
+/// date each time when the Dates option asks for it in the list. [`full_time`] is for text that
+/// leaves the window, where the year must be there: a reply's Sent line, a certificate's dates.
+pub fn when_text(t: i64, clock: &Clock) -> String {
+    if clock.style.full_in_list {
+        return full_time(t, clock);
+    }
+    let c = civil(t, clock);
+    format!("{} {}", day_short(clock.local_day(t), clock), time_of(&c, clock.style))
 }
 
 /// The time of day alone: `14:05`, or `2:05 PM` on a 12-hour clock.
@@ -539,6 +602,20 @@ mod tests {
     }
 
     #[test]
+    fn iso_week_numbers_follow_the_year_boundary() {
+        let week = |y, m, d| iso_week(days_from_civil(y, m, d));
+        assert_eq!(week(2015, 12, 31), 53);
+        assert_eq!(week(2016, 1, 1), 53);
+        assert_eq!(week(2016, 1, 4), 1);
+        assert_eq!(week(2020, 12, 31), 53);
+        assert_eq!(week(2021, 1, 1), 53);
+        assert_eq!(week(2021, 1, 4), 1);
+        assert_eq!(week(2021, 12, 31), 52);
+        assert_eq!(week(2022, 1, 3), 1);
+        assert_eq!(week(2024, 12, 30), 1);
+    }
+
+    #[test]
     fn groups() {
         let clock = Clock::new(NOW, 0);
         let day = 86_400;
@@ -552,10 +629,38 @@ mod tests {
         assert_eq!(DateGroup::of(NOW - 400 * day, &clock), DateGroup::Older);
         // From Friday 30 October 2026: the 2nd is this month, not last; 28 September is.
         let (today, second, september) = (20756, 20728, 20724);
-        assert_eq!(DateGroup::of_day(second, today), DateGroup::ThisMonth);
-        assert_eq!(DateGroup::of_day(today - 22, today), DateGroup::ThreeWeeksAgo);
-        assert_eq!(DateGroup::of_day(september, today), DateGroup::LastMonth);
-        assert_eq!(DateGroup::of_day(september - 40, today), DateGroup::Older);
+        assert_eq!(DateGroup::of_day(second, today, 0), DateGroup::ThisMonth);
+        assert_eq!(DateGroup::of_day(today - 22, today, 0), DateGroup::ThreeWeeksAgo);
+        assert_eq!(DateGroup::of_day(september, today, 0), DateGroup::LastMonth);
+        assert_eq!(DateGroup::of_day(september - 40, today, 0), DateGroup::Older);
+    }
+
+    /// Issue #444: weeks from another day than Monday (Sunday, as the USA's calendars start).
+    #[test]
+    fn weeks_start_on_the_first_day_chosen() {
+        // Wednesday 4 November 2026; the Sunday before it, the 1st, and the Monday, the 2nd.
+        let wednesday = days_from_civil(2026, 11, 4);
+        let (sunday, monday) = (wednesday - 3, wednesday - 2);
+        assert_eq!(week_start(wednesday, 0), monday);
+        assert_eq!(week_start(wednesday, 6), sunday);
+        assert_eq!(week_start(sunday, 0), sunday - 6, "Monday first: Sunday ends a week");
+        assert_eq!(week_start(sunday, 6), sunday, "Sunday first: it starts one");
+        assert_eq!(week_start(wednesday, 5), sunday - 1, "Saturday first");
+        assert_eq!(week_start(wednesday, 99), monday, "a weekday no week has: Monday");
+        assert_eq!(week_days(6), [6, 0, 1, 2, 3, 4, 5]);
+        assert_eq!(week_days(0), [0, 1, 2, 3, 4, 5, 6]);
+        // The mail list's weeks: that Sunday is this week's with Sunday first, last week's else.
+        assert_eq!(DateGroup::of_day(sunday, wednesday, 0), DateGroup::LastWeek);
+        assert_eq!(DateGroup::of_day(sunday, wednesday, 6), DateGroup::ThisWeek(6));
+        assert_eq!(DateGroup::of_day(sunday - 1, wednesday, 6), DateGroup::LastWeek);
+        let clock = Clock::new(wednesday * 86_400 + 43_200, 0).weeks_from(6);
+        assert_eq!(DateGroup::of(sunday * 86_400 + 3600, &clock), DateGroup::ThisWeek(6));
+        assert_eq!(clock.week_of(wednesday), sunday);
+        // A row's week number is the ISO week most of its days are in: Sunday 3 January 2021 to
+        // Saturday the 9th is week 1 (Monday the 4th to Sunday the 10th), not 53.
+        assert_eq!(row_week(days_from_civil(2021, 1, 3)), 1);
+        assert_eq!(row_week(days_from_civil(2021, 1, 4)), 1, "a Monday's row is its own week");
+        assert_eq!(row_week(days_from_civil(2020, 12, 27)), 53);
     }
 
     /// Issue #46: dates written day first, month first or with dots, on a 12-hour clock, and the
@@ -609,6 +714,24 @@ mod tests {
         assert_eq!(day_short(days_from_civil(2026, 12, 20), &eve), "Sun 2026-12-20");
         for far in [i64::MIN, i64::MAX] {
             assert!(!day_short(far, &clock).is_empty());
+        }
+    }
+
+    /// Audit S12: a moment in the window is written as the list writes its day (the reading pane
+    /// said `Wed 2026-10-14 12:00` beside a list saying `Oct 14`), with the year when it isn't
+    /// this one, and whole when the Dates option asks for whole dates.
+    #[test]
+    fn moments_as_the_list_writes_days() {
+        let day = 86_400;
+        let clock = Clock::new(NOW, 0);
+        assert_eq!(when_text(NOW, &clock), "Wed Oct 14 12:00");
+        assert_eq!(when_text(NOW - 400 * day, &clock), "Tue 2025-09-09 12:00");
+        let dmy = clock.styled(DateStyle { order: DateOrder::DayMonthYear, hours12: true, full_in_list: false });
+        assert_eq!(when_text(NOW + 3600, &dmy), "Wed 14 Oct 1:00 PM");
+        let full = clock.styled(DateStyle { order: DateOrder::DayMonthYear, hours12: false, full_in_list: true });
+        assert_eq!(when_text(NOW, &full), full_time(NOW, &full));
+        for far in [i64::MIN, i64::MAX] {
+            assert!(!when_text(far, &clock).is_empty());
         }
     }
 

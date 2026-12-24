@@ -14,6 +14,10 @@ fn read_all(s: &mut Session) {
         if !s.todo_step() {
             return;
         }
+        // Frames go on while a folder's marks are written; the bar reads it once they are.
+        if let Some(store) = &s.store {
+            store.flush_marks();
+        }
     }
     panic!("the folders were never all read");
 }
@@ -32,8 +36,14 @@ fn flagged_mail_reminds_and_is_answered_here() {
     let today = mailcraft_model::dates::today(&s.clock);
     let tomorrow = mailcraft_model::dates::day_string(today + 1);
     s.run("list.select", &k).unwrap();
-    // A day alone: nine in its morning, as a task's.
+    // A day alone: nine in its morning, as a task's. The Reminders window works its list out
+    // again at once, and not for the same reminder given twice.
+    let was = s.pim_revision;
     let r = s.run("mail.flag", &json!({"reminder": tomorrow})).unwrap();
+    let given = s.pim_revision;
+    assert_ne!(given, was);
+    s.run("mail.flag", &json!({"reminder": tomorrow})).unwrap();
+    assert_eq!(s.pim_revision, given);
     let at = s.clock.utc((today + 1) * 86_400 + 9 * 3600);
     assert_eq!(r["reminder"], at);
     let m = s.list.iter().find(|m| m.subject == "Character turnarounds").cloned().unwrap();

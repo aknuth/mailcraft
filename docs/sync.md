@@ -50,11 +50,14 @@ Each account's worker repeats these stages:
   2. lists the folders with `LIST`, and finds each folder's role (Sent, Drafts…) from SPECIAL-USE
      (RFC 6154) or from the usual folder names;
   3. syncs every folder, Inbox first, and downloads messages the user opens between folders;
-  4. syncs calendars and contacts (an account whose calendars were never read has them read
+  4. syncs calendars, contacts and tasks (an account whose calendars were never read has them read
      right after its Inbox, so a big mailbox's first sync doesn't leave the calendar empty).
 - **Wait for new mail.** IDLE (RFC 2177) keeps a connection open so the server can announce new
-  mail at once. The worker IDLEs on the Inbox and renews it every 10 minutes. On servers without
-  IDLE it checks every 2 minutes. Every 15 minutes it runs a full sync.
+  mail at once. The worker IDLEs on the Inbox and renews it every 10 minutes. Mail the server's
+  own rules file into other folders is announced too where the server has NOTIFY (RFC 5465);
+  where it has IDLE without NOTIFY (Zimbra), the worker leaves IDLE every 2 minutes and asks each
+  other folder's `STATUS`, syncing those that changed. On servers without IDLE it checks every
+  2 minutes. Every 15 minutes it runs a full sync.
 - **Handle failures.**
   - A lost connection is retried after a growing pause, from 5 seconds up to 5 minutes.
   - If the server refuses the password, MailCraft asks the user for it (`NeedsPassword`).
@@ -110,14 +113,34 @@ messages with strings get stable numbers in their place, used as UIDs under UIDV
   - It fetches headers in `$batch` requests and waits as told by `Retry-After` when the server
     answers 429 (too many requests).
   - It sends the message's MIME source with `sendMail`.
+  - Each folder is brought up to date by a delta query (`/messages/delta`, `graph/sync/delta.rs`):
+    its first sync lists its newest window through one, and the link that ends it, kept in
+    `jmap.json`, says what changed since at the next. A link Graph no longer knows (410) lists
+    the folder again (another 40X with a lost sync state too); a server that refuses delta
+    queries has its folders listed whole, and so does a window past 5,000 (Keep all messages),
+    what a delta query filtered by date says at most.
+  - The Inbox is read every 2 minutes, and between the folders of a full sync that takes
+    longer.
+  - Calendars and contacts are mapped to MailCraft's PIM model. Microsoft To Do task lists and
+    their tasks are read and written through the `/todo` endpoints, with the delegated
+    `Tasks.ReadWrite` permission.
 - **EWS** (`crates/net/src/exchange/ews.rs`), Exchange Web Services, serves on-premises Exchange
   2010 SP2 and later.
   - It signs in with NTLMv2 (Windows sign-in) or Basic, and finds the server with Autodiscover.
   - Calendars and contacts are in `ews_pim.rs`, read a step at a time (`ews_pim/pass.rs`): the
     mail is looked at between steps, and Send / Receive reads it then.
-  - A pull subscription to the mailbox's folders (`ews/watch.rs`) says which changed: the look
-    every 2 minutes reads those with the Inbox, so mail an Inbox rule files elsewhere doesn't
-    wait for the full sync. A subscription that lapsed is made again.
+  - A pull subscription to the mailbox's folders (`ews/watch.rs`) says which changed. It's
+    asked every 30 seconds, and the folders it names are read then, so mail an Inbox rule files
+    elsewhere doesn't wait for the full sync; the Inbox is read every 2 minutes besides. One
+    naming the Calendar, Contacts, Tasks or Notes folder has that folder alone read then
+    (`Pass::of`), not others' calendars or the public folders. A pass under way when the
+    subscription names a folder it read, or when Send / Receive is asked, reads it again before
+    its next step (`Pass::again`). The
+    looks count from the last, whatever else is done meanwhile, and go on between the folders
+    of a long full sync. A subscription that lapsed is made again.
+  - What a pass sends (an answer to an invitation, an event changed here) is told to the engine
+    as soon as it's stored (`sent_only`), before the pass reads anything: an answered
+    invitation leaves the Inbox then.
   - A moved message shows as a new one.
 - **POP** (`crates/net/src/protocols/pop.rs`) gives an Inbox plus local folders. MailCraft
   downloads each message whose `UIDL` it hasn't seen. With `popDelete` set, it then deletes them
@@ -147,7 +170,9 @@ server.
 
 - It reads the file with MailCraft's own `pst` crate and rebuilds each item as a standard message.
 - It treats the file as hostile input. Bad items are skipped and counted, and sizes are capped.
-- It refuses `.ost` files.
+- It reads `.ost` files (Outlook's offline copies of server accounts) as it reads `.pst` files, and
+  never writes them. Outlook 2013 and later keep theirs in 4 KiB pages with zlib-compressed blocks,
+  a layout MS-PST leaves out; `crates/pst/src/ndb/header.rs` says what differs.
 
 ## In the browser
 

@@ -22,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use crate::dates::{civil_from_days, days_from_civil};
 
 mod alarms;
+mod availability;
 mod find;
+mod free_busy;
 mod meeting;
 mod notes;
 mod pattern;
@@ -33,7 +35,9 @@ mod showing;
 mod tasks;
 mod zones;
 pub use alarms::*;
+pub use availability::{availability_uid, read_availability, write_availability};
 pub use find::*;
+pub use free_busy::{free_busy_request, free_busy_times};
 pub use meeting::*;
 pub use notes::*;
 pub use pattern::*;
@@ -44,7 +48,7 @@ pub use showing::*;
 pub use tasks::TASK_STATUS;
 use tasks::*;
 use zones::*;
-pub use zones::{ZoneChange, ZoneRule, wall_clock, zone_rule};
+pub use zones::{ZoneChange, ZoneRule, wall_clock, year_rule, zone_rule};
 
 /// The most occurrences produced for one event in one expansion (and written, one by one, for a
 /// series a format can't keep as its rule).
@@ -67,6 +71,61 @@ pub struct Attendee {
     /// Asked to reply.
     #[serde(default)]
     pub rsvp: bool,
+    /// Whom they handed their place to (`DELEGATED-TO`, RFC 5545 §3.2.5; their answer is then
+    /// `DELEGATED`, issue #254): the first one named.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub delegated_to: String,
+    /// Who handed them their place (`DELEGATED-FROM`, §3.2.4): the first one named.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub delegated_from: String,
+    /// What kind of guest (`CUTYPE`, RFC 5545 §3.2.3, issue #293): `ROOM` or `RESOURCE` for a
+    /// meeting room or equipment, which its server answers for; empty for a person (`INDIVIDUAL`,
+    /// the default).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cutype: String,
+    /// Invited as optional (`ROLE=OPT-PARTICIPANT`, RFC 5545 §3.2.16, or `NON-PARTICIPANT`, there
+    /// for information; issue #429): a meeting's guests are said to be required or optional.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+    /// Its `ROLE` as read, other than the default (`REQ-PARTICIPANT`): written back as it was
+    /// (`NON-PARTICIPANT`, `CHAIR`), so that saving the meeting changes no one's role.
+    /// `optional` says which it is: one made optional here (or required) goes by it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub role: String,
+}
+
+impl Attendee {
+    /// A meeting room or equipment (issue #293), not a person.
+    pub fn is_room(&self) -> bool {
+        is_room_type(&self.cutype)
+    }
+}
+
+/// Whether a calendar user type (`CUTYPE`) is a room's or equipment's.
+pub fn is_room_type(cutype: &str) -> bool {
+    matches!(cutype, "ROOM" | "RESOURCE")
+}
+
+/// A calendar user type as kept: in capitals, letters, digits and `-` alone, at most 30 of them
+/// (it's written back into a line); a person's (`INDIVIDUAL`, the default) as none.
+pub fn cutype_kept(v: &str) -> String {
+    let t: String = v.trim().trim_matches('"').chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(30).collect();
+    let t = t.to_ascii_uppercase();
+    if t == "INDIVIDUAL" { String::new() } else { t }
+}
+
+/// An attendee's role as kept: in capitals, letters, digits and `-` alone, at most 30 of them
+/// (it's written back into a line); the default (`REQ-PARTICIPANT`) as none.
+pub fn role_kept(v: &str) -> String {
+    let r: String = v.trim().trim_matches('"').chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(30).collect();
+    let r = r.to_ascii_uppercase();
+    if r == "REQ-PARTICIPANT" { String::new() } else { r }
+}
+
+/// Whether a role (as kept) is an optional guest's: `OPT-PARTICIPANT`, or `NON-PARTICIPANT`
+/// (there for information), RFC 5545 §3.2.16.
+fn is_optional_role(role: &str) -> bool {
+    matches!(role, "OPT-PARTICIPANT" | "NON-PARTICIPANT")
 }
 
 /// One event (or one changed instance of a recurring event, when `recurrence_id` is set).
@@ -144,6 +203,11 @@ fn is_zero(n: &i64) -> bool {
 }
 
 impl CalEvent {
+    /// Whether it's a series: by a rule, or by dates alone.
+    pub fn repeats(&self) -> bool {
+        self.rrule.is_some() || !self.rdates.is_empty()
+    }
+
     /// The address that joins it online: the server's own, a `CONFERENCE` link, else the first
     /// meeting link in its location or notes (as Outlook's Join finds a Teams or Zoom meeting).
     /// [`CalEvent::join_link_in`] counts the user's own meeting hosts too.
@@ -396,7 +460,19 @@ fn person(l: &Line) -> Attendee {
         name: l.param("CN").map(|n| n.trim_matches('"').to_string()).unwrap_or_default(),
         partstat: l.param("PARTSTAT").map(str::to_ascii_uppercase).unwrap_or_default(),
         rsvp: l.param("RSVP").is_some_and(|r| r.eq_ignore_ascii_case("TRUE")),
+        delegated_to: l.param("DELEGATED-TO").map(first_address).unwrap_or_default(),
+        delegated_from: l.param("DELEGATED-FROM").map(first_address).unwrap_or_default(),
+        cutype: l.param("CUTYPE").map(cutype_kept).unwrap_or_default(),
+        optional: l.param("ROLE").is_some_and(|r| is_optional_role(&role_kept(r))),
+        role: l.param("ROLE").map(role_kept).unwrap_or_default(),
     }
+}
+
+/// The first address of a list of them (`"mailto:a@b","mailto:c@d"`), without its quotes and
+/// its `mailto:`.
+fn first_address(v: &str) -> String {
+    let first = v.split(',').next().unwrap_or_default().trim().trim_matches('"').trim();
+    first.get(..7).filter(|p| p.eq_ignore_ascii_case("mailto:")).map_or(first, |_| first.get(7..).unwrap_or("")).trim().to_string()
 }
 
 /// The most lines an event or a to-do keeps as written (`extra`): its properties MailCraft doesn't
@@ -571,6 +647,30 @@ fn mailbox(prop: &str, a: &Attendee, client: bool) -> String {
     if a.rsvp {
         s.push_str(";RSVP=TRUE");
     }
+    // A room or equipment (issue #293): its server answers for it.
+    let cutype = cutype_kept(&a.cutype);
+    if !cutype.is_empty() {
+        s.push_str(&format!(";CUTYPE={cutype}"));
+    }
+    // An optional guest stays one (a guest's role is required unless it says otherwise), its
+    // role as it was read (there for information, the chair).
+    let role = role_kept(&a.role);
+    let role = match (a.optional, is_optional_role(&role)) {
+        (true, true) | (false, false) => role,
+        (true, false) => "OPT-PARTICIPANT".to_string(),
+        (false, true) => String::new(),
+    };
+    if !role.is_empty() {
+        s.push_str(&format!(";ROLE={role}"));
+    }
+    // An address in quotes: what would end the quotes, the line or the value, out.
+    let address = |v: &str| v.replace(['"', '\r', '\n', ',', ';', ':'], "");
+    if !a.delegated_to.is_empty() {
+        s.push_str(&format!(";DELEGATED-TO=\"mailto:{}\"", address(&a.delegated_to)));
+    }
+    if !a.delegated_from.is_empty() {
+        s.push_str(&format!(";DELEGATED-FROM=\"mailto:{}\"", address(&a.delegated_from)));
+    }
     if client {
         s.push_str(";SCHEDULE-AGENT=CLIENT");
     }
@@ -643,11 +743,15 @@ fn write_one(e: &CalEvent, now: i64, purpose: Purpose, out: &mut String) {
     if e.sequence > 0 {
         lines.push(format!("SEQUENCE:{}", e.sequence));
     }
+    // The rooms of the user's own meeting are the server's to book (issue #293), MailCraft
+    // inviting the people: their lines go without SCHEDULE-AGENT=CLIENT, and the organizer's too
+    // (Stalwart books no room under a CLIENT organizer).
+    let rooms_by_server = client && !is_guest_copy(e) && e.attendees.iter().any(Attendee::is_room);
     if let Some(o) = &e.organizer {
-        lines.push(mailbox("ORGANIZER", o, client));
+        lines.push(mailbox("ORGANIZER", o, client && !rooms_by_server));
     }
     for a in &e.attendees {
-        lines.push(mailbox("ATTENDEE", a, client));
+        lines.push(mailbox("ATTENDEE", a, client && !(rooms_by_server && a.is_room())));
     }
     lines.extend(whole(e.extra.iter().filter(|x| purpose == Purpose::Server || !is_guest_copy_line(x)), &[]));
     lines.push("END:VEVENT".into());
@@ -663,9 +767,8 @@ pub fn write(events: &[CalEvent], method: Option<&str>, now: i64) -> String {
     write_all(events, method, now, Purpose::Plain)
 }
 
-/// A calendar file with these events and tasks (`VTODO`s). Nothing exports one yet: the tests and
-/// the fuzz targets write tasks with it, to check what reading a calendar's tasks keeps.
-#[doc(hidden)]
+/// A calendar file with these events and tasks (`VTODO`s): a task stored in a CalDAV task list
+/// (issue #201) is one with that task alone.
 pub fn write_calendar(events: &[CalEvent], tasks: &[crate::pim::Task], now: i64) -> String {
     let mut out = write_events(events, None, now, Purpose::Plain);
     for t in tasks {

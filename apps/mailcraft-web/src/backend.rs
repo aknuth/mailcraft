@@ -8,7 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use mailcraft_engine::model::job::{CompactReport, DataFileFacts};
-use mailcraft_engine::model::{AccountConfig, Event, Folder, FolderRole, Job, Op, SyncStatus, sort_folders};
+use mailcraft_engine::model::{AccountConfig, Checked, Event, Folder, FolderRole, Job, MessageKey, Op, SyncStatus, sort_folders};
 use mailcraft_engine::store::Store;
 use mailcraft_jmap::{Client, Error, State, SyncOptions};
 use mailcraft_ui_egui::Backend;
@@ -17,6 +17,7 @@ use crate::fetch::{Fetch, events, sleep};
 
 mod indexing;
 mod jobs;
+mod site;
 mod smime;
 
 /// How often the Inbox is checked for new mail, and every how many checks everything is.
@@ -55,6 +56,13 @@ struct Account {
     windows: HashMap<String, usize>,
 }
 
+impl Account {
+    /// What's said of its mail still to be sent, as it goes ([`crate::queue::unsent`]).
+    fn unsent(&self) -> Vec<Event> {
+        crate::queue::unsent(self.queue.iter().filter_map(|t| if let Task::Job(j) = t { Some(j.as_ref().clone()) } else { None }))
+    }
+}
+
 /// The account document with [`Account::windows`] (the desktop's, too).
 const WINDOWS: &str = "windows.json";
 
@@ -75,6 +83,10 @@ struct Shared {
     smime_sealing: HashMap<String, crate::sealing::Sealing>,
     /// The search indexes asked to be brought up to the mail.
     indexing: indexing::Indexing,
+    /// The account the site signs people in to, and when its sign-in was last asked again
+    /// (issue #457).
+    site: Option<crate::site::SiteSignIn>,
+    site_renewed: f64,
 }
 
 type Rcs = Rc<RefCell<Shared>>;
@@ -98,6 +110,8 @@ impl WebBackend {
                 smime_passwords: HashMap::new(),
                 smime_sealing: HashMap::new(),
                 indexing: indexing::Indexing::default(),
+                site: None,
+                site_renewed: f64::NEG_INFINITY,
             })),
         }
     }
@@ -185,6 +199,8 @@ async fn run(sh: Rcs, id: String) {
 fn failed(sh: &Rcs, id: &str, e: Error) {
     log::warn!("{id}: {e}");
     match e {
+        // The site's account signs in through the site again, not with a password.
+        Error::Auth(_) if site::refused(sh, id) => {}
         Error::Auth(m) => {
             if let Some(a) = sh.borrow_mut().accounts.get_mut(id) {
                 a.client = None;
@@ -207,23 +223,29 @@ async fn connect(sh: &Rcs, id: &str) {
     let Some(url) = config.jmap.clone() else {
         return status(sh, id, SyncStatus::error("only JMAP accounts work in the browser; use the desktop app for this one"));
     };
+    if let Some(s) = site::sign_in_of(sh, &config) {
+        return site::connect(sh, id, &url, s).await;
+    }
     let Some(password) = password else {
         return status(sh, id, SyncStatus::NeedsPassword { error: "enter the password: the browser doesn't keep it".into() });
     };
     status(sh, id, SyncStatus::Connecting);
-    match Client::connect(Fetch, &url, config.login_name(), &password, false).await {
-        Ok(c) => {
-            {
-                let mut s = sh.borrow_mut();
-                let Some(a) = s.accounts.get_mut(id) else { return };
-                a.client = Some(Rc::new(c));
-            }
-            // What waited is only sent: the sync after it reads back all it touched.
-            replay(sh, id, false).await;
-            sync_all(sh, id).await;
-        }
+    match Client::connect(Fetch::default(), &url, config.login_name(), &password, false).await {
+        Ok(c) => connected(sh, id, c).await,
         Err(e) => failed(sh, id, e),
     }
+}
+
+/// Signed in: what waited is sent, then the account synced.
+async fn connected(sh: &Rcs, id: &str, c: Client<Fetch>) {
+    {
+        let mut s = sh.borrow_mut();
+        let Some(a) = s.accounts.get_mut(id) else { return };
+        a.client = Some(Rc::new(c));
+    }
+    // What waited is only sent: the sync after it reads back all it touched.
+    replay(sh, id, false).await;
+    sync_all(sh, id).await;
 }
 
 /// Refresh the folder list; `false` when that failed.
@@ -389,13 +411,18 @@ async fn replay(sh: &Rcs, id: &str, refresh: bool) {
         let Some(op) = store.load_ops(id).unwrap_or_default().into_iter().next() else { return };
         match send(sh, id, &c, &op, refresh).await {
             Err(e) if e.stops_the_queue() => return failed(sh, id, e),
-            sent => {
-                if let Err(e) = store.remove_op(id, &op) {
-                    return notice(sh, id, e.to_string());
+            // Taken off the queue with the message named anew in those after it (`follow`).
+            Ok(true) => {}
+            Ok(false) => {
+                if let Err(e) = crate::queue::made(&store, id, &op, None) {
+                    return notice(sh, id, e);
                 }
-                if let Err(e) = sent {
-                    emit(sh, Event::OpFailed { account: id.to_string(), op, error: e.to_string() });
+            }
+            Err(e) => {
+                if let Err(e) = crate::queue::refused(&store, id, &op) {
+                    return notice(sh, id, e);
                 }
+                emit(sh, Event::OpFailed { account: id.to_string(), op, error: e.to_string() });
             }
         }
     }
@@ -403,14 +430,26 @@ async fn replay(sh: &Rcs, id: &str, refresh: bool) {
 
 /// One change made on the server; then, with `refresh`, the folders it touched are shown afresh,
 /// with the server's counts. A change to the folders is listed again either way: the next change
-/// may name a folder it made or renamed.
-async fn send(sh: &Rcs, id: &str, c: &Client<Fetch>, op: &Op, refresh: bool) -> mailcraft_jmap::Result<()> {
-    mailcraft_jmap::apply_remote(c, &state(sh, id), op).await?;
+/// may name a folder it made or renamed. Whether it's taken off the queue already ([`follow`]).
+async fn send(sh: &Rcs, id: &str, c: &Client<Fetch>, op: &Op, refresh: bool) -> mailcraft_jmap::Result<bool> {
+    let mut taken = false;
+    match op {
+        // Replaced by a copy with it (issue #392): the changes after it, and the window, follow.
+        Op::SetSubject { key, subject, .. } => {
+            let mut st = state(sh, id);
+            let to = mailcraft_jmap::set_subject(c, &mut st, &store(sh), key, subject).await?;
+            put_state(sh, id, st);
+            if let Some(to) = to.filter(|to| to != key) {
+                taken = follow(sh, id, op, &to);
+            }
+        }
+        _ => mailcraft_jmap::apply_remote(c, &state(sh, id), op).await?,
+    }
     if op.is_folder_op() {
         relist(sh, id).await;
     }
     if !refresh {
-        return Ok(());
+        return Ok(taken);
     }
     let mut touched: Vec<String> = op.keys().iter().map(|k| k.folder.clone()).collect();
     match op {
@@ -423,6 +462,7 @@ async fn send(sh: &Rcs, id: &str, c: &Client<Fetch>, op: &Op, refresh: bool) -> 
         | Op::SetFollowUp { .. }
         | Op::SetReminder { .. }
         | Op::SetKeyword { .. }
+        | Op::SetSubject { .. }
         | Op::Expunge { .. } => {}
     }
     touched.sort();
@@ -430,7 +470,23 @@ async fn send(sh: &Rcs, id: &str, c: &Client<Fetch>, op: &Op, refresh: bool) -> 
     for f in touched {
         sync_one(sh, id, &f).await;
     }
-    Ok(())
+    Ok(taken)
+}
+
+/// The message `done` changed is `to` on the server now (its subject changed): `done` taken off
+/// the queue and the changes after it naming it so ([`crate::queue::made`]), and the window
+/// told. Whether it was taken off.
+fn follow(sh: &Rcs, id: &str, done: &Op, to: &MessageKey) -> bool {
+    let Some(from) = done.keys().first().cloned() else { return false };
+    let taken = match crate::queue::made(&store(sh), id, done, Some(to)) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("{id}: {e}");
+            false
+        }
+    };
+    emit(sh, Event::Replaced { from, to: to.clone() });
+    taken
 }
 
 fn sent_folder(sh: &Rcs, id: &str, given: Option<String>) -> Option<String> {
@@ -444,7 +500,8 @@ const BROWSER_REVOCATION: &str = "the browser can't ask a certificate's authorit
 /// OpenPGP keys of one's own are the desktop app's for now (docs/gaps.md).
 const BROWSER_PGP: &str = "your OpenPGP keys are used by the MailCraft desktop app, not in the browser";
 
-/// OpenPGP work with the account's own keys: not in the browser (a draft is saved as it is).
+/// OpenPGP work: with the account's own keys, not in the browser (a draft to be encrypted with
+/// them isn't saved); someone's keys checked in full, here.
 fn pgp(sh: &Rcs, id: &str, work: mailcraft_engine::model::PgpWork) {
     use mailcraft_engine::model::PgpWork;
     match work {
@@ -452,12 +509,15 @@ fn pgp(sh: &Rcs, id: &str, work: mailcraft_engine::model::PgpWork) {
         PgpWork::Protect { id: msg, .. } => {
             emit(sh, Event::Protected { account: id.to_string(), id: msg, raw: None, error: Some(BROWSER_PGP.into()) })
         }
-        PgpWork::SealDraft { raw, folder, replaces, .. } => {
-            notice(sh, id, format!("the draft couldn't be encrypted, so it's saved as it is: {BROWSER_PGP}"));
-            enqueue(sh, id, Task::Job(Box::new(Job::SaveDraft { account: id.to_string(), raw: raw.0, folder, replaces })));
-        }
+        PgpWork::SealDraft { raw, keep, .. } => emit(sh, crate::drafts::unsealed(id, &raw.0, BROWSER_PGP, keep)),
         PgpWork::Import { .. } | PgpWork::Use { .. } | PgpWork::Forget { .. } => {
             emit(sh, Event::PgpKeys { account: id.to_string(), keys: Vec::new(), imported: None, error: Some(BROWSER_PGP.into()) })
+        }
+        // Someone's keys the user imported, every withdrawal checked: here, as the page has no
+        // other thread to do it on (the desktop app does it away from the window).
+        PgpWork::CheckKeys { keys, keys_for } => {
+            let keys = keys.iter().filter_map(|k| mailcraft_engine::pgp::own_only_in_full(k).ok()).collect();
+            emit(sh, Event::PgpChecked { account: id.to_string(), keys, keys_for, error: None })
         }
     }
 }
@@ -532,7 +592,7 @@ async fn push(sh: Rcs, id: String, generation: u32) {
             }
             true
         };
-        let r = events(&url, c.authorization(), &mut on_event).await;
+        let r = events(&url, (c.authorization(), c.http()), &mut on_event).await;
         set_pushing(&sh, &id, false);
         if let Err(e) = r {
             log::info!("{id}: push: {e}");
@@ -544,7 +604,7 @@ async fn push(sh: Rcs, id: String, generation: u32) {
 /// Download a picture a message links to (once the user asked to see pictures).
 async fn fetch_url(sh: Rcs, url: String) {
     use mailcraft_jmap::Http as _;
-    let r = Fetch.send(mailcraft_jmap::Request::get(&url, MAX_PICTURE)).await;
+    let r = Fetch::default().send(mailcraft_jmap::Request::get(&url, MAX_PICTURE)).await;
     let e = match r {
         Ok(resp) if (200..300).contains(&resp.status) => Event::Fetched { url, data: Some(resp.body), error: None },
         Ok(resp) => Event::Fetched { url, data: None, error: Some(format!("HTTP {}", resp.status)) },
@@ -557,7 +617,7 @@ async fn fetch_url(sh: Rcs, url: String) {
 /// let web pages read their calendars (CORS); the desktop app reads any.
 async fn fetch_calendar(sh: Rcs, account: String, calendar: String, url: String) {
     use mailcraft_jmap::Http as _;
-    let r = Fetch.send(mailcraft_jmap::Request::get(&url, MAX_CALENDAR)).await;
+    let r = Fetch::default().send(mailcraft_jmap::Request::get(&url, MAX_CALENDAR)).await;
     let (ics, error) = match r {
         Ok(resp) if (200..300).contains(&resp.status) => (Some(String::from_utf8_lossy(&resp.body).into_owned()), None),
         Ok(resp) => (None, Some(format!("the calendar's server answered HTTP {}", resp.status))),
@@ -583,7 +643,12 @@ impl Backend for WebBackend {
                 wasm_bindgen_futures::spawn_local(fetch_calendar(sh.clone(), account, calendar, url))
             }
             // No autoconfiguration in the browser: the user gives the JMAP address.
-            Job::Discover { email } => emit(sh, Event::Discovered { email, config: None, source: String::new() }),
+            Job::Discover { email, .. } => emit(sh, Event::Discovered { email, config: None, source: String::new() }),
+            // Nor a mail service's servers (a browser's accounts are JMAP, which trust nothing by
+            // hand): none found.
+            Job::FindProviderServers { account, host, .. } => emit(sh, Event::ProviderServers { account, host, imap: None, pop: None, smtp: None }),
+            // Nor a check before an account is added: it's added, and connecting says how it went.
+            Job::CheckAccount { check, .. } => emit(sh, Event::AccountChecked { check, incoming: Checked::Skipped, outgoing: Checked::Skipped }),
             Job::SignIn { account } => {
                 status(sh, &account.id, SyncStatus::NeedsPassword { error: "signing in through Google or Microsoft needs the desktop app".into() })
             }
@@ -614,6 +679,8 @@ impl Backend for WebBackend {
                 emit(sh, Event::Compacted { account, report: Box::new(report) })
             }
             Job::CancelCompact { .. } => {}
+            // A portable copy's choice: the browser keeps no password past the page.
+            Job::Remember { .. } => {}
             Job::ExportPst { account, .. } => emit(
                 sh,
                 Event::Exported {
@@ -647,6 +714,7 @@ impl Backend for WebBackend {
                     let mut s = sh.borrow_mut();
                     let store = s.store.clone();
                     let old = s.accounts.remove(&id);
+                    s.events.extend(old.iter().flat_map(Account::unsent));
                     let generation = old.as_ref().map_or(1, |a| a.generation.wrapping_add(1));
                     let password = password.map(|p| p.0).or_else(|| old.as_ref().and_then(|a| a.password.clone()));
                     s.accounts.insert(
@@ -672,8 +740,10 @@ impl Backend for WebBackend {
                 wasm_bindgen_futures::spawn_local(poll(sh.clone(), id.clone(), generation));
                 wasm_bindgen_futures::spawn_local(push(sh.clone(), id, generation));
             }
-            Job::Remove { account } => {
-                sh.borrow_mut().accounts.remove(&account);
+            // No account here moves to Microsoft Graph.
+            Job::Remove { account } | Job::StartOver { account } => {
+                let gone = sh.borrow_mut().accounts.remove(&account);
+                gone.iter().flat_map(Account::unsent).for_each(|e| emit(sh, e));
                 indexing::job(sh, Job::StopIndex { account });
             }
             Job::StopSearch => sh.borrow_mut().search = 0,

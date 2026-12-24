@@ -82,7 +82,7 @@ impl Worker {
                 self.transfer_ended(Transfer { done: 1, ..going }, None);
                 log::info!("{}: message {id} sent to {} recipient(s)", self.acc.id, recipients.len());
                 self.sink.emit(Event::Sent { account: self.id(), id: *id });
-                self.file_sent_quick(*id, raw, sent_folder.clone());
+                self.file_sent_quick(*id, raw, from, sent_folder.clone());
             }
             Err(e) if e.is_retryable() => {
                 log::info!("{}: sending on the second connection: {e}; left to the main one", self.acc.id);
@@ -153,7 +153,8 @@ impl Worker {
 
     /// The account's folder for `role` (Sent Items, Drafts) on an IMAP server that lists none:
     /// one there by its name without the role (another client's), else one made, `name` or
-    /// `INBOX.name` on a server that keeps every folder in the Inbox. Connects to make it.
+    /// `INBOX.name` on a server that keeps every folder in the Inbox, and the folders listed
+    /// again. Connects to make it.
     pub(crate) fn role_folder(&mut self, role: FolderRole, name: &str) -> Result<Option<String>> {
         if let Some(f) = self.folders.iter().find(|f| f.role == role) {
             return Ok(Some(f.path.clone()));
@@ -193,11 +194,25 @@ impl Worker {
             match self.client()?.create(&name) {
                 Ok(()) => {
                     log::info!("{}: no {role:?} folder on the server; made {name}", self.acc.id);
-                    self.folders.retain(|f| f.path != name);
-                    self.folders.push(Folder { account: self.id(), path: name.clone(), delimiter, role, selectable: true, ..Default::default() });
-                    sort_folders(&mut self.folders);
-                    self.publish_folders();
-                    return Ok(Some(name));
+                    // The folders listed again, not this connection's list with the new one put
+                    // in: that list may be from before the account's other connection made one
+                    // (Sent Items, as a message went), and said, it took that one out of the
+                    // account's folders until they were listed again (found on Dovecot: Drafts
+                    // made for a draft, and the account had no Sent folder for a moment).
+                    let second = self.main.is_some();
+                    let listed = self.relist_as(second);
+                    let unlisted = !self.folders.iter().any(|f| f.role == role);
+                    if unlisted {
+                        // Not listed yet, or not listed at all: known here as made.
+                        self.folders.retain(|f| f.path != name);
+                        self.folders.push(Folder { account: self.id(), path: name.clone(), delimiter, role, selectable: true, ..Default::default() });
+                        sort_folders(&mut self.folders);
+                    }
+                    // A list that couldn't be read again isn't said: the one here may be old.
+                    if listed && (second || unlisted) {
+                        self.publish_folders();
+                    }
+                    return Ok(self.folders.iter().find(|f| f.role == role).map(|f| f.path.clone()).or(Some(name)));
                 }
                 // Not allowed there (a server that keeps folders in the Inbox): the next name.
                 Err(NetError::No(m)) => log::info!("{}: making {name}: {m}", self.acc.id),
@@ -207,10 +222,26 @@ impl Worker {
         Ok(None)
     }
 
+    /// The Sent folder to read after a message went out `from`: a shared mailbox's own (where a
+    /// server files the copy when it files it itself: Graph files it under `/users/{from}`),
+    /// else `None` for the folders' own (the account's) to be picked.
+    fn sent_folder_of(&self, from: &str) -> Option<String> {
+        if !self.acc.is_api() {
+            return None;
+        }
+        // The account's role-Sent folder isn't the shared mailbox's (that one has role `Other`
+        // and its own role there, noted in [`Folder::mailbox_role`]); so the folders are gone
+        // over all.
+        self.folders
+            .iter()
+            .find(|f| f.mailbox_role == FolderRole::Sent && f.mailbox.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(from.trim())))
+            .map(|f| f.path.clone())
+    }
+
     /// A sent message's copy: Exchange, Graph and JMAP file it themselves; IMAP servers get one
     /// (not Gmail, which files its own). Then the main connection reads Sent Items, now and, where
     /// the server files it a moment later, again then.
-    pub(crate) fn file_sent_quick(&mut self, id: u64, raw: &[u8], sent_folder: Option<String>) {
+    pub(crate) fn file_sent_quick(&mut self, id: u64, raw: &[u8], from: &str, sent_folder: Option<String>) {
         // What the main connection has listed since this one started.
         if let Ok(listed) = self.store.load_folders(&self.acc.id)
             && !listed.is_empty()
@@ -218,7 +249,7 @@ impl Worker {
             self.folders = listed;
         }
         let folder = if self.acc.is_api() || self.files_itself() {
-            sent_folder.or_else(|| self.folders.iter().find(|f| f.role == FolderRole::Sent).map(|f| f.path.clone()))
+            self.sent_folder_of(from).or(sent_folder).or_else(|| self.folders.iter().find(|f| f.role == FolderRole::Sent).map(|f| f.path.clone()))
         } else {
             match self.save_sent_copy(id, raw, sent_folder) {
                 Ok(f) => f,
@@ -274,7 +305,7 @@ impl Worker {
                 self.connect()?;
             }
             let Some(Conn::Graph(c)) = &self.conn else { return Err(NetError::Closed("not connected".into())) };
-            return crate::graph::send(c, raw, recipients);
+            return crate::graph::send(c, raw, Some(from), recipients);
         }
         if self.acc.ews.is_some() {
             if self.conn.is_none() {
@@ -307,18 +338,7 @@ impl Worker {
         let sign_in = smtp::SignIn { user: &user, password: &secret, oauth: self.acc.oauth.is_some(), method: self.acc.smtp_sign_in };
         let sent = smtp::send_trusting(&self.acc.smtp, sign_in, from, recipients, raw, crate::stream::Trusted::of(&self.acc));
         sent.map_err(|e| match e {
-            // Say whether the sign-in covered sending: Microsoft lists what it granted.
-            NetError::Auth(m) if self.acc.oauth.as_deref() == Some("microsoft") => {
-                let granted = self.granted();
-                let why = if granted.is_empty() {
-                    String::new()
-                } else if granted.to_ascii_lowercase().contains("smtp.send") {
-                    " (the sign-in includes sending: Microsoft's server refused it)".to_string()
-                } else {
-                    format!(" (Microsoft's sign-in didn't include sending; it granted: {granted})")
-                };
-                NetError::Auth(format!("{m}{why}"))
-            }
+            NetError::Auth(m) if self.acc.oauth.as_deref() == Some("microsoft") => NetError::Auth(microsoft_refusal(&m, &self.granted())),
             e => e,
         })
     }
@@ -330,30 +350,36 @@ impl Worker {
         self.transfer_ended(Transfer { done: u32::from(sent.is_ok()), ..going }, sent.as_ref().err().map(ToString::to_string));
         if let Err(e) = sent {
             if e.is_retryable() {
-                // Offline or asked to wait: keep it in the Outbox and send it on reconnect.
-                let item = OutboxItem {
-                    id,
-                    from: from.to_string(),
-                    recipients: recipients.to_vec(),
-                    sent_folder,
-                    queued: now(),
-                    attempts: 1,
-                    error: Some(e.to_string()),
-                    not_before: 0,
-                    refused: false,
-                };
-                match self.store.outbox_add(&self.acc.id, &item, raw) {
-                    Ok(()) => self.sink.emit(Event::Queued { account: self.id(), id, error: e.to_string(), kind: e.failure() }),
-                    Err(se) => {
-                        self.sink.emit(Event::SendFailed { account: self.id(), id, error: format!("{e} (and the Outbox couldn't keep it: {se})") })
-                    }
-                }
+                self.keep_unsent(id, raw, from, recipients, sent_folder, &e);
             } else {
                 self.sink.emit(Event::SendFailed { account: self.id(), id, error: e.to_string() });
             }
             return;
         }
-        self.after_sent(id, raw, sent_folder);
+        self.after_sent(id, raw, from, sent_folder);
+    }
+
+    /// A message that can't go now (offline, asked to wait, the connection stopping: `why`): kept
+    /// in the Outbox and sent on reconnect. Its account removed since this worker started, its
+    /// Outbox is gone, or another's: not sent.
+    pub(crate) fn keep_unsent(&mut self, id: u64, raw: &[u8], from: &str, recipients: &[String], sent_folder: Option<String>, why: &NetError) {
+        let item = OutboxItem {
+            id,
+            from: from.to_string(),
+            recipients: recipients.to_vec(),
+            sent_folder,
+            queued: now(),
+            attempts: 1,
+            error: Some(why.to_string()),
+            not_before: 0,
+            refused: false,
+        };
+        let error = match self.store.while_kept(&self.acc.id, self.removals, || self.store.outbox_add(&self.acc.id, &item, raw)) {
+            Some(Ok(())) => return self.sink.emit(Event::Queued { account: self.id(), id, error: why.to_string(), kind: why.failure() }),
+            Some(Err(e)) => format!("{why} (and the Outbox couldn't keep it: {e})"),
+            None => why.to_string(),
+        };
+        self.sink.emit(Event::SendFailed { account: self.id(), id, error });
     }
 
     /// Send what waits in the Outbox, oldest first. Stops at the first failure that may clear
@@ -361,20 +387,21 @@ impl Worker {
     pub(crate) fn flush_outbox(&mut self) {
         self.store.outbox_sweep(&self.acc.id);
         let items = self.store.outbox(&self.acc.id);
-        // Sent, or refused for good, already (the Outbox couldn't be told); refused for good:
-        // waits for the user to edit or delete it; held back (Delay Delivery) until its time,
-        // then dated when it goes.
-        let due = |done: &std::collections::HashSet<u64>, item: &OutboxItem| !done.contains(&item.id) && !item.refused && item.not_before <= now();
-        let total = u32::try_from(items.iter().filter(|i| due(&self.outbox_done, i)).count()).unwrap_or(u32::MAX);
+        // Refused for good: waits for the user to edit or delete it; held back (Delay Delivery)
+        // until its time, then dated when it goes.
+        let (taken, account) = (self.outbox_taken.clone(), self.id());
+        let key = |item: &OutboxItem| (account.clone(), item.id);
+        let due = |item: &OutboxItem| !item.refused && item.not_before <= now();
+        let total = u32::try_from(items.iter().filter(|i| due(i) && !lock(&taken).contains(&key(i))).count()).unwrap_or(u32::MAX);
         let mut going = Transfer { total, ..Transfer::working(TransferKind::Sending) };
         self.tell_transfer(going.clone());
         let mut pace = transfers::Pace::default();
         let mut refused = None;
         for mut item in items {
-            if !due(&self.outbox_done, &item) {
+            if !due(&item) {
                 continue;
             }
-            if self.cancel_asked() {
+            if self.cancel_asked() || self.let_go_of() {
                 break;
             }
             if pace.due() {
@@ -382,17 +409,17 @@ impl Worker {
             }
             let Some(raw) = self.store.outbox_raw(&self.acc.id, item.id) else { continue };
             let raw = if item.not_before > 0 { mailcraft_mime::with_date(&raw, now()) } else { raw };
+            // Sent already, or another connection's to send ([`OutboxTaken`]).
+            if !lock(&taken).insert(key(&item)) {
+                continue;
+            }
             let sent = self.deliver(&raw, &item.from, &item.recipients, item.sent_folder.as_deref());
             match sent {
                 Ok(()) => {
                     going.done = going.done.saturating_add(1);
-                    // Left in the Outbox, it would go again.
                     let kept = self.store.outbox_remove(&self.acc.id, item.id).err();
-                    if kept.is_some() {
-                        self.outbox_done.insert(item.id);
-                    }
                     let folder = item.sent_folder.take();
-                    self.after_sent(item.id, &raw, folder);
+                    self.after_sent(item.id, &raw, &item.from, folder);
                     if let Some(e) = kept {
                         log::error!("{}: message {} sent, but it couldn't be taken out of the Outbox: {e}", self.acc.id, item.id);
                         let message = format!(
@@ -406,12 +433,15 @@ impl Worker {
                     item.attempts = item.attempts.saturating_add(1);
                     item.error = Some(e.to_string());
                     item.refused = !retry;
-                    if let Err(se) = self.store.outbox_update(&self.acc.id, &item) {
+                    // The account moved meanwhile: the Outbox is its new connection's.
+                    let kept = self.store.while_kept(&self.acc.id, self.removals, || self.store.outbox_update(&self.acc.id, &item));
+                    // Refused for good, and the Outbox not told: not tried again for nothing.
+                    if retry || !matches!(kept, Some(Err(_))) {
+                        lock(&taken).remove(&key(&item));
+                    }
+                    let Some(kept) = kept else { break };
+                    if let Err(se) = kept {
                         log::warn!("{}: message {}: why it wasn't sent couldn't be kept in the Outbox: {se}", self.acc.id, item.id);
-                        // Refused for good: not tried again for nothing.
-                        if !retry {
-                            self.outbox_done.insert(item.id);
-                        }
                     }
                     if retry {
                         self.transfer_ended(going, Some(e.to_string()));
@@ -427,11 +457,15 @@ impl Worker {
     }
 
     /// A message went out: tell the engine and file a copy in Sent.
-    pub(crate) fn after_sent(&mut self, id: u64, raw: &[u8], sent_folder: Option<String>) {
+    pub(crate) fn after_sent(&mut self, id: u64, raw: &[u8], from: &str, sent_folder: Option<String>) {
         self.sink.emit(Event::Sent { account: self.id(), id });
         if self.acc.is_api() {
-            // Filed when it was submitted.
-            let sent = sent_folder.or_else(|| self.folders.iter().find(|f| f.role == FolderRole::Sent).map(|f| f.path.clone()));
+            // Filed when it was submitted. Sent from a shared mailbox, its Sent Items is read
+            // (that's where the copy is filed), the account's own otherwise.
+            let sent = self
+                .sent_folder_of(from)
+                .or(sent_folder)
+                .or_else(|| self.folders.iter().find(|f| f.role == FolderRole::Sent).map(|f| f.path.clone()));
             if let Some(f) = sent.filter(|_| self.conn.is_some()) {
                 self.sync_one(&f);
                 // Graph and Exchange file the copy a moment later: look again then.
@@ -488,4 +522,39 @@ impl Worker {
             }
         }
     }
+}
+
+/// What Microsoft's refusal of a sign-in to send (`m`) says, for an account signed in with
+/// Microsoft that was `granted` what it lists. An organisation that turned off signing in to send
+/// over SMTP is said so first, in words the window knows ([`mailcraft_model::MICROSOFT_SMTP_CLOSED`],
+/// issue #403), Microsoft's own after them; otherwise whether the sign-in covered sending.
+fn microsoft_refusal(m: &str, granted: &str) -> String {
+    if m.to_ascii_lowercase().contains("smtpclientauthentication is disabled") {
+        return format!("{} ({m})", mailcraft_model::MICROSOFT_SMTP_CLOSED);
+    }
+    let why = if granted.is_empty() {
+        String::new()
+    } else if granted.to_ascii_lowercase().contains("smtp.send") {
+        " (the sign-in includes sending: Microsoft's server refused it)".to_string()
+    } else {
+        format!(" (Microsoft's sign-in didn't include sending; it granted: {granted})")
+    };
+    format!("{m}{why}")
+}
+
+#[cfg(test)]
+#[test]
+fn an_organisation_that_turned_smtp_off_is_said_so() {
+    let m = "sign-in failed: 535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant. Visit https://aka.ms/smtp_auth_disabled for more information.";
+    let said = microsoft_refusal(m, "https://outlook.office.com/SMTP.Send");
+    assert!(said.starts_with(mailcraft_model::MICROSOFT_SMTP_CLOSED) && said.contains("5.7.139"), "{said}");
+    // For the mailbox alone, in Microsoft's other words: the same.
+    assert!(
+        microsoft_refusal("535 5.7.139 SmtpClientAuthentication is disabled for the Mailbox.", "")
+            .starts_with(mailcraft_model::MICROSOFT_SMTP_CLOSED)
+    );
+    // Any other refusal: whether the sign-in covered sending.
+    let other = microsoft_refusal("535 5.7.3 Authentication unsuccessful", "https://outlook.office.com/SMTP.Send");
+    assert_eq!(other, "535 5.7.3 Authentication unsuccessful (the sign-in includes sending: Microsoft's server refused it)");
+    assert!(microsoft_refusal("535 no", "IMAP.AccessAsUser.All").contains("didn't include sending"));
 }

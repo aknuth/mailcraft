@@ -25,7 +25,9 @@ pub fn categorize_menu(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Acti
         let clicked = ui
             .horizontal(|ui| {
                 dot(ui, c.color, t.dark);
-                ui.selectable_label(on, tl!(&c.name)).clicked()
+                // A built-in one in the language shown; the user's own as they named it (any name
+                // a catalog happened to have was translated).
+                ui.selectable_label(on, crate::i18n::category(&c.name)).clicked()
             })
             .inner;
         if clicked {
@@ -80,6 +82,14 @@ pub fn snooze_menu(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Action>)
             ui.close();
         }
     }
+    // A time of the user's own (issue #274).
+    ui.separator();
+    if ui.selectable_label(false, tl!("Choose a date…")).clicked() {
+        if let Some(f) = crate::pim_dialogs::SnoozeForm::for_selection(s) {
+            acts.push(Action::Dialog(Dialog::Snooze(Box::new(f))));
+        }
+        ui.close();
+    }
 }
 
 /// The Follow Up menu, as Outlook's: flag for today, tomorrow, this week, next week or no day
@@ -87,7 +97,7 @@ pub fn snooze_menu(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Action>)
 /// Clear flag.
 pub fn follow_up_menu(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Action>) {
     for f in dates::FollowUp::ALL {
-        let label = crate::i18n::date(&dates::day_text(f.due(&s.clock), &s.clock));
+        let label = crate::i18n::date(&dates::day_short(f.due(&s.clock), &s.clock));
         let clicked = ui
             .horizontal(|ui| {
                 let r = ui.selectable_label(false, tl!(f.label()));
@@ -126,12 +136,12 @@ pub fn follow_up_menu(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Actio
 
 /// Every organising item of the message context menu.
 pub fn context_items(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Action>, pinned: bool) {
-    ui.menu_button(tl!("Categorize"), |ui| categorize_menu(ui, s, t, acts));
+    crate::menus::submenu(ui, tl!("Categorize"), |ui| categorize_menu(ui, s, t, acts));
     if ui.button(tl!(if pinned { "Unpin" } else { "Pin" })).clicked() {
         acts.push(Action::Run("mail.pin", json!({"on": !pinned})));
         ui.close();
     }
-    ui.menu_button(tl!("Snooze"), |ui| snooze_menu(ui, s, t, acts));
+    crate::menus::submenu(ui, tl!("Snooze"), |ui| snooze_menu(ui, s, t, acts));
     if s.focus_split() {
         let (id, label) = if s.focus_other { ("mail.moveToFocused", "Always move to Focused") } else { ("mail.moveToOther", "Always move to Other") };
         if ui.button(tl!(label)).clicked() {
@@ -142,7 +152,7 @@ pub fn context_items(ui: &mut Ui, s: &Session, t: &Tokens, acts: &mut Vec<Action
     if let Some(m) = s.first_selected()
         && ui.button(tl!("Create rule…")).clicked()
     {
-        acts.push(Action::Dialog(Dialog::rule_from(&m.from.email)));
+        acts.push(Action::Dialog(Dialog::rule_from(&m.from.email, Some(&m.key.account))));
         ui.close();
     }
 }

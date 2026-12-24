@@ -33,7 +33,14 @@ impl Data {
     pub(super) fn on_mail_folders(&mut self, method: &str, parts: &[&str], input: &Value, path: &str, query: &str, base: &str) -> Answer {
         match (method, parts) {
             ("GET", ["me", "mailFolders"]) => {
-                self.page(self.folders.iter().filter(|f| f.parent == ROOT).map(|f| self.folder_json(f)).collect(), path, query, base)
+                // A shared mailbox's (asked for through `/users/{who}/…`) sit under its own
+                // root, not the account's one; never two mailboxes' at once in the folders held.
+                self.page(
+                    self.folders.iter().filter(|f| f.parent == ROOT || f.parent.starts_with(SHARED_ROOT)).map(|f| self.folder_json(f)).collect(),
+                    path,
+                    query,
+                    base,
+                )
             }
             ("POST", ["me", "mailFolders"]) => {
                 let id = self.folder(input["displayName"].as_str().unwrap_or("?"), None, None);
@@ -79,6 +86,7 @@ impl Data {
                 }
             }
             ("GET", ["me", "mailFolders", id, "messages"]) => self.messages_in(id, path, query, base),
+            ("GET", ["me", "mailFolders", id, "messages", "delta"]) => self.delta(id, path, query, base),
             _ => not_found(),
         }
     }
@@ -166,10 +174,24 @@ impl Data {
                 None => not_found(),
             },
             ("GET", ["me", "messages", id]) => self.message(id).map_or_else(not_found, |m| ok(self.message_json(m))),
+            ("PATCH", ["me", "messages", _]) if self.unchangeable => error(500, "ErrorInternalServerError", "can't change it"),
+            ("PATCH", ["me", "messages", _]) if input.get("subject").is_some() && self.subject_refused == Some(403) => {
+                error(403, "ErrorAccessDenied", "Access is denied. Check credentials and try again.")
+            }
+            ("PATCH", ["me", "messages", _]) if input.get("subject").is_some() && self.subject_refused.is_some() => {
+                error(400, "ErrorInvalidPropertyUpdateSentMessage", "Update operation is invalid for property of a sent message.")
+            }
             ("PATCH", ["me", "messages", id]) => match self.messages.iter_mut().find(|m| m.id == plain_id(id)) {
                 Some(m) => {
                     if let Some(r) = input["isRead"].as_bool() {
                         m.read = r;
+                    }
+                    // Its subject, as Exchange keeps it (255 characters at most).
+                    if let Some(subject) = input["subject"].as_str() {
+                        if subject.chars().count() > 255 {
+                            return error(400, "ErrorPropertyValidation", "the subject is too long");
+                        }
+                        m.raw = mailcraft_mime::with_subject(&m.raw, subject);
                     }
                     if let Some(f) = input["flag"]["flagStatus"].as_str() {
                         m.flagged = f == "flagged";
@@ -221,7 +243,7 @@ impl Data {
             return error(400, "ErrorInvalidRecipients", "no such recipient");
         }
         if self.file_late {
-            self.late.push((std::time::Instant::now() + std::time::Duration::from_secs(1), raw.clone()));
+            self.late.push((std::time::Instant::now() + std::time::Duration::from_secs(1), raw.clone(), self.now_mailbox.clone()));
         } else {
             let sent = self.resolve("sentitems").unwrap_or_default();
             self.deliver(&sent, &raw, true, "2030-01-01T00:00:00Z");
@@ -230,10 +252,44 @@ impl Data {
         (202, Vec::new(), "text/plain")
     }
 
-    /// `/me/mailboxSettings…`: the automatic replies, read and set.
+    /// The mailbox's own `workingHours`, as Graph gives them.
+    fn own_working_hours(&self) -> Value {
+        if self.own_hours.is_null() {
+            return json!({
+                "daysOfWeek": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+                "startTime": "08:00:00.0000000",
+                "endTime": "17:00:00.0000000",
+                "timeZone": {"name": "UTC"}
+            });
+        }
+        self.own_hours.clone()
+    }
+
+    /// `/me/mailboxSettings…`: the automatic replies and the work time, read and set.
     pub(super) fn on_mailbox_settings(&mut self, method: &str, parts: &[&str], input: &Value) -> Answer {
         match (method, parts) {
             ("GET", ["me", "mailboxSettings", "automaticRepliesSetting"]) => ok(self.replies.clone()),
+            ("GET", ["me", "mailboxSettings", "workingHours"]) => ok(self.own_working_hours()),
+            ("PATCH", ["me", "mailboxSettings"]) if input.get("workingHours").is_some() => {
+                // What's given replaces what was, as Graph does; an end before the start refused.
+                let mut w = self.own_working_hours();
+                for (k, v) in input["workingHours"].as_object().into_iter().flatten() {
+                    w[k.as_str()] = v.clone();
+                }
+                // A time of day, as Graph's `Edm.TimeOfDay` is: 24:00 isn't one.
+                if ["startTime", "endTime"].iter().any(|k| w[*k].as_str().is_none_or(|t| t.get(..2).is_none_or(|h| h > "23"))) {
+                    return error(400, "ErrorInvalidRequest", "Cannot convert the literal to the expected type 'Edm.TimeOfDay'.");
+                }
+                if w["startTime"].as_str() >= w["endTime"].as_str() {
+                    return error(400, "ErrorInvalidTimeSettings", "Start time should occur before end time.");
+                }
+                // Days come back in lower case, as Graph gives them.
+                let days: Vec<Value> =
+                    w["daysOfWeek"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|d| json!(d.to_ascii_lowercase())).collect();
+                w["daysOfWeek"] = json!(days);
+                self.own_hours = w;
+                ok(json!({}))
+            }
             ("PATCH", ["me", "mailboxSettings"]) => {
                 let r = input["automaticRepliesSetting"].clone();
                 if r["internalReplyMessage"].as_str() == Some("refuse") {

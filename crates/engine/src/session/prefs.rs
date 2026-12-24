@@ -3,6 +3,15 @@
 use super::invite::AnsweredInvites;
 use super::*;
 
+mod columns;
+mod ignored;
+mod look;
+
+pub use columns::{COLUMN_WIDTH, ListColumn, ListColumns};
+pub use ignored::IgnoredIds;
+pub use look::{ACCENTS, NORMAL_TEXT, TEXT_SIZE_RANGE, TEXT_SIZES, accent_code, accent_rgb, text_size_step};
+use look::{checked_text_size, is_normal_text, normal_text};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReadingPane {
@@ -95,6 +104,58 @@ impl FolderDensity {
     }
 }
 
+/// How a folder's headings are each time it opens (Outlook's Expand/collapse defaults).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenGroups {
+    /// Folded as they were left ([`Prefs::folded_groups`]).
+    #[default]
+    AsLeft,
+    Expanded,
+    Collapsed,
+}
+
+impl OpenGroups {
+    pub const ALL: [OpenGroups; 3] = [OpenGroups::AsLeft, OpenGroups::Expanded, OpenGroups::Collapsed];
+
+    /// As `view.groupDefaults` takes it.
+    pub fn code(self) -> &'static str {
+        match self {
+            OpenGroups::AsLeft => "asLeft",
+            OpenGroups::Expanded => "expanded",
+            OpenGroups::Collapsed => "collapsed",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<OpenGroups> {
+        OpenGroups::ALL.into_iter().find(|d| d.code() == code)
+    }
+}
+
+/// One day's work hours, minutes past midnight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayHours {
+    pub start: u16,
+    pub end: u16,
+}
+
+/// A work time a mailbox (or a calendar server) and MailCraft agreed on: each side as it was
+/// then, so a change on either is told as its own, whatever their time zones.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgreedWork {
+    /// MailCraft's days and hours, in `zone` (`None`: this computer's): one set for all, the
+    /// earliest start to the latest end.
+    pub local: mailcraft_model::pim::work_hours::WorkPeriod,
+    /// MailCraft's as the server keeps them: each day's own hours (a CalDAV server's), or one set
+    /// for all (`local`, Exchange's). Empty in an agreement from before days had their own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub each_day: Vec<mailcraft_model::pim::work_hours::WorkPeriod>,
+    pub zone: Option<mailcraft_model::pim::work_hours::WorkZone>,
+    /// The mailbox's, as it gave it.
+    pub mailbox: mailcraft_model::pim::work_hours::WorkHours,
+}
+
 /// Settings the user changes from the View tab (saved by the app).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -106,20 +167,62 @@ pub struct Prefs {
     /// window does).
     pub mark_read_on_open: bool,
     pub read_in_pane: ReadInPane,
+    /// Folders whose mail the reading pane doesn't mark read, with the folders within them (issue
+    /// #203: a shared mailbox, where unread mail is what nobody has dealt with yet).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread_folders: Vec<FolderRef>,
     pub notes_order: NotesOrder,
-    /// How tasks are listed, and whether the list leaves out those done.
+    /// How tasks are listed, and whether the list leaves out those done (Active tasks).
     pub tasks_order: pim::TasksOrder,
     pub tasks_hide_done: bool,
+    /// Which tasks the list shows (issue #325): every one (or the active ones, above), those
+    /// due in the next seven days, overdue, or done.
+    pub tasks_view: pim::TasksView,
+    /// The task list's headings folded away (issue #325), each as its arrangement and key.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub tasks_folded: BTreeSet<String>,
+    /// The CalDAV task list the Tasks list shows alone (issue #201); `None`: every task.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasks_list: Option<String>,
     /// Calendars left out of the calendar (`account/calendar id`), as Outlook's unticked ones.
     pub hidden_calendars: BTreeSet<String>,
     /// Day and week show each calendar in a column of its own (Outlook's side-by-side view)
     /// rather than all of them together.
     pub calendars_side_by_side: bool,
+    /// The Schedule view's time line runs over the hours anyone shown works, not the whole day
+    /// (issue #206: most of it was night and off hours, the part that matters a piece to scroll
+    /// to), as Outlook's Scheduling Assistant can show only working hours.
+    pub schedule_work_hours: bool,
     /// Months shown one under another in the calendar's side pane (1 to 6).
     pub calendar_months: u8,
+    /// ISO week numbers beside the calendar's weeks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub calendar_week_numbers: bool,
+    /// The weekday the calendar's weeks start on (issue #444, Outlook's First day of week): 0
+    /// Monday … 6 Sunday. The months, the week views, the date pickers and "this week" (the
+    /// message list's, the To-Do Bar's and a search's) go from it.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "checked_weekday")]
+    pub first_day: u8,
     /// The days and hours worked (issue #185): the work week shows those days, and the day and
     /// week views shade the hours outside.
     pub work_time: mailcraft_model::pim::work_hours::WorkPeriod,
+    /// Hours of each weekday's own (0 Monday … 6 Sunday), when they differ from day to day (as
+    /// new Outlook's work hours may); none, the work time's hours every day worked.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub day_hours: BTreeMap<u8, DayHours>,
+    /// The time zone the work hours are in, as Outlook keeps one with them: `None` for this
+    /// computer's; a mailbox's when its hours, taken from it, would run past midnight here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_zone: Option<mailcraft_model::pim::work_hours::WorkZone>,
+    /// The work time each Exchange or Microsoft 365 mailbox and MailCraft last agreed on, by
+    /// account: what tells which of them changed since.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub mailbox_work: BTreeMap<String, AgreedWork>,
+    /// Whether the work time was ever set here (in Options, or put back in this computer's
+    /// zone): a mailbox met then is given MailCraft's; till then, it keeps its own. One taken
+    /// from a mailbox isn't set here. Always saved: settings without it are from before it was
+    /// kept ([`Prefs::from_saved`]).
+    pub work_time_set: bool,
     /// How long a time free for everyone is looked for (issue #186), in minutes.
     pub free_time_minutes: u16,
     /// The address book Select Names opens with (Outlook's "Show this address list first"):
@@ -147,11 +250,27 @@ pub struct Prefs {
     /// folder's, by arrangement and heading.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub folded_groups: BTreeMap<String, BTreeSet<String>>,
+    /// Each time a folder opens: its headings as they were left, all shown or all folded.
+    pub open_groups: OpenGroups,
     /// The list under headings, as it's arranged (Today, Yesterday…; a sender's name): off, its
     /// messages follow one another with nothing between.
     pub groups: bool,
     /// A message on one line, as a table's row: the sender, the subject, the time.
     pub single_line: bool,
+    /// The list's categories by name, a small label each in their colour, instead of a dot.
+    pub category_names: bool,
+    /// A tagged message's row on a pale wash of its first category's colour.
+    pub category_tint: bool,
+    /// Every other message in the list on a light shade, as a table's rows, so a row is
+    /// followed across the list.
+    pub striped_list: bool,
+    /// The single-line list's columns (issue #345): those hidden, and the widths dragged.
+    #[serde(skip_serializing_if = "is_default_columns")]
+    pub list_columns: ListColumns,
+    /// Each module's toolbar as the user made it (issue #380), by module (`mail`, `calendar`…):
+    /// its buttons' ids in order ([`crate::toolbar`]). A module without one has its own.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub toolbars: BTreeMap<String, Vec<String>>,
     /// The classic ribbon (issue #8): big icons over their labels, in named groups, instead of
     /// one row of small ones.
     pub classic_ribbon: bool,
@@ -183,6 +302,10 @@ pub struct Prefs {
     /// With the Focused Inbox on, new mail in Other is announced too (issue #199): off, only
     /// Focused mail is, as Outlook does.
     pub notify_other: bool,
+    /// A new mail notification plays the system's new mail sound (issue #308), as Outlook's
+    /// "Play a sound" does: on Windows its New Mail Notification sound, which Windows' sound
+    /// settings can change to any file. On unless turned off.
+    pub notify_sound: bool,
     /// Check spelling as you type (issue #174): misspelled words underlined in the message
     /// editor, as Outlook does (on unless turned off).
     pub spelling: bool,
@@ -194,6 +317,26 @@ pub struct Prefs {
     /// "New mail messages" font; `None`: MailCraft's own.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "checked_font")]
     pub compose_font: Option<String>,
+    /// The size, in points, new messages, replies and forwards are written in (issue #267), with
+    /// the font; `None`: MailCraft's own ([`mime::rich::DEFAULT_SIZE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "checked_size")]
+    pub compose_size: Option<u8>,
+    /// Compose messages in HTML (issue #305), as Outlook's "Compose messages in this format": new
+    /// messages, replies and forwards go as HTML with nothing formatted in them too, so what the
+    /// server adds (Exchange's HTML signature) is added as HTML. Off: they go as text alone
+    /// until something is formatted.
+    pub compose_html: bool,
+    /// A signature put in starts with the `-- ` line (RFC 3676's delimiter, which mail programs
+    /// find a signature by); off (#354), it goes in as Outlook puts one, without.
+    pub signature_line: bool,
+    /// A message whose text says something is attached ("see attached") but that has nothing
+    /// attached is held before it's sent, to look at (issue #406), as Outlook's attachment
+    /// reminder. On at first.
+    pub attachment_reminder: bool,
+    /// The interface's text size in percent (the comment on issue #267): everything in the
+    /// window drawn larger or smaller, as a browser zooms; 100 is MailCraft's own.
+    #[serde(default = "normal_text", skip_serializing_if = "is_normal_text", deserialize_with = "checked_text_size")]
+    pub text_size: u16,
     /// Closing the window leaves MailCraft running in the notification area, where the app
     /// has one (issue #67): mail is still checked and announced.
     pub close_to_tray: bool,
@@ -232,6 +375,12 @@ pub struct Prefs {
     pub ctrl_enter: CtrlEnter,
     /// Seconds a message sent waits in the Outbox, to be undone (issue #135); 0: none.
     pub undo_send_secs: u32,
+    /// Minutes between saves of a message being written while it changes (issue #327), as
+    /// Outlook's 3 by default; 0: never.
+    pub save_drafts_minutes: u32,
+    /// What updating MailCraft by itself does (issue #207): as the copy was installed, releases
+    /// only, or never.
+    pub updates: crate::policy::Updates,
     /// What opens at the start (issue #172).
     pub start_in: StartIn,
     /// The folder open last (All Inboxes or an account's), for [`StartIn::Last`].
@@ -239,9 +388,40 @@ pub struct Prefs {
     pub last_open: Option<StartIn>,
     /// The folder pane shows Favorites at its top (issue #11: it could only be collapsed).
     pub show_favorites: bool,
+    /// Favorites has All Inboxes, with several accounts (issue #408: it was always there).
+    pub all_inboxes: bool,
+    /// Favorites has All Sent, with several accounts (issue #408).
+    pub all_sent: bool,
     /// Meeting invitations go into the calendar as tentative when they arrive, before they're
     /// answered, as Outlook shows them (issue #20).
     pub tentative_invites: bool,
+    /// Guests' answers to the user's meetings are recorded in the calendar as they arrive, as
+    /// Outlook, Exchange and SOGo do (issue #236): one that's genuine, from a guest on the list,
+    /// for the meeting as it is. Any other waits for Record the answer.
+    pub record_answers: bool,
+    /// AI agents may use MailCraft through its MCP server (issue #255): read the mail, calendar,
+    /// tasks and people, and run the commands the user allows in the window. Off until turned on
+    /// (File › Options › AI agents).
+    pub agents: bool,
+    /// Agents may ask to run commands, each asked about in the window first. Off, they only
+    /// read: the first step the issue asks for.
+    pub agents_run: bool,
+    /// The commands agents may run without the window asking first (Always allow), by id: one
+    /// not marked safe ([`crate::AgentRule`]), kept from before that was so, counts for nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agents_always: Vec<String>,
+    /// Agents run every command marked safe ([`crate::AgentRule`]) without the window asking
+    /// first; every other is asked about, always.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub agents_always_all: bool,
+    /// The accounts kept from agents, by id: what agents read leaves them out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agents_hidden: Vec<String>,
+    /// The defaults an organisation's profile gave, as given (issue #245), by setting: each is
+    /// put in once, and again only when the organisation gives another, so a default the person
+    /// changed stays as they left it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub org_applied: BTreeMap<String, serde_json::Value>,
     /// What becomes of a meeting invitation's mail (and its earlier versions in the Inbox) once
     /// it's answered, in the message or the calendar, and of a cancellation once it's taken in
     /// (issue #31), as Outlook's "Delete meeting requests and notifications from Inbox after
@@ -258,6 +438,9 @@ pub struct Prefs {
     /// How the message list is arranged (View › Arrange by), and turned the other way round.
     pub arrange: Arrange,
     pub reverse_sort: bool,
+    /// The buttons a message in the list shows under the pointer (issue #274), as chosen.
+    #[serde(deserialize_with = "checked_row_actions")]
+    pub row_actions: Vec<crate::RowAction>,
     /// Work offline (Send / Receive › Work Offline): no account connects; kept across starts.
     pub work_offline: bool,
     /// Ignored conversations (Delete › Ignore): their messages' Message-IDs; replies to any of
@@ -266,7 +449,8 @@ pub struct Prefs {
     /// The folder pane minimized to a narrow strip (View › Folder pane, or its ‹ button).
     pub folder_pane_minimized: bool,
     /// What's collapsed in the folder pane, kept from one start to the next as Outlook keeps it:
-    /// `favorites`, `account:<id>`, `folder:<account>/<path>`.
+    /// `favorites`, `account:<id>`, `folder:<account>/<path>`; and Calendar's calendar groups
+    /// folded to their heading (issue #435), [`Session::calendar_group_fold_key`].
     #[serde(default)]
     pub collapsed: BTreeSet<String>,
     /// The folder pane's order of mailboxes, moved by the user ([`Session::pane_sections`]):
@@ -300,6 +484,9 @@ pub struct Prefs {
     /// Play animations: hovers and selections easing, panes sliding, notices sliding in (off:
     /// everything changes at once).
     pub animations: bool,
+    /// The Reminders window comes up over other apps' windows, without taking the keyboard
+    /// (issue #299: drawn in MailCraft's window, it was behind the app being worked in).
+    pub reminders_on_top: bool,
     /// Compact data files as MailCraft closes, when one has room to give back and that takes
     /// no longer than closing waits for (File › Options › Data files; off unless chosen: it's
     /// done when MailCraft is left alone, or by hand, either way).
@@ -329,6 +516,14 @@ pub struct Prefs {
     /// ([`Session::pictures_load_alone`]). Off at first: every message asks.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub auto_pictures: bool,
+    /// With [`Prefs::auto_pictures`], every message's web pictures load, looking suspicious or
+    /// not, as Outlook's do with automatic downloads on (issue #276): all but those in Junk and
+    /// from blocked senders. Off at first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub all_pictures: bool,
+    /// The notes above a message about what tracks its reader and the text it hides from them
+    /// (issue #276: some would rather not see them). On at first.
+    pub message_notes: bool,
     /// Ask a signer's certificate's authority whether it was withdrawn (OCSP or its CRL), as
     /// signed mail is shown. Off at first: the authority learns whose mail is being read.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -394,13 +589,24 @@ impl Default for Prefs {
             conversations: false,
             mark_read_on_open: true,
             read_in_pane: ReadInPane::Shown,
+            unread_folders: Vec::new(),
             notes_order: NotesOrder::Modified,
             tasks_order: pim::TasksOrder::Due,
             tasks_hide_done: false,
+            tasks_view: pim::TasksView::All,
+            tasks_folded: BTreeSet::new(),
+            tasks_list: None,
             hidden_calendars: BTreeSet::new(),
             calendars_side_by_side: false,
+            schedule_work_hours: false,
             calendar_months: 1,
+            calendar_week_numbers: false,
+            first_day: 0,
             work_time: mailcraft_model::pim::work_hours::WorkPeriod::default(),
+            day_hours: BTreeMap::new(),
+            work_zone: None,
+            mailbox_work: BTreeMap::new(),
+            work_time_set: false,
             free_time_minutes: 30,
             address_book: "all".into(),
             keep_messages: 1000,
@@ -411,8 +617,14 @@ impl Default for Prefs {
             folder_density: FolderDensity::Spacious,
             folder_order: BTreeMap::new(),
             folded_groups: BTreeMap::new(),
+            open_groups: OpenGroups::AsLeft,
             groups: true,
             single_line: false,
+            category_names: false,
+            category_tint: false,
+            striped_list: false,
+            list_columns: ListColumns::default(),
+            toolbars: BTreeMap::new(),
             classic_ribbon: false,
             ribbon_hidden: false,
             open_send_receive: false,
@@ -424,14 +636,22 @@ impl Default for Prefs {
             confirm_permanent_delete: true,
             ctrl_enter: CtrlEnter::Ask,
             undo_send_secs: 0,
+            save_drafts_minutes: 3,
+            updates: crate::policy::Updates::On,
             start_in: StartIn::FirstInbox,
             last_open: None,
             favorites: None,
             notify: true,
             notify_other: false,
+            notify_sound: true,
             spelling: true,
             dictionary: BTreeSet::new(),
             compose_font: None,
+            compose_size: None,
+            compose_html: false,
+            signature_line: true,
+            attachment_reminder: true,
+            text_size: NORMAL_TEXT,
             close_to_tray: false,
             start_in_tray: false,
             tray_unread: true,
@@ -445,12 +665,22 @@ impl Default for Prefs {
             new_mail_window: true,
             reply_window: false,
             show_favorites: true,
+            all_inboxes: true,
+            all_sent: true,
             tentative_invites: true,
+            record_answers: true,
+            agents: false,
+            agents_run: false,
+            agents_always: Vec::new(),
+            agents_always_all: false,
+            agents_hidden: Vec::new(),
+            org_applied: BTreeMap::new(),
             answered_invites: AnsweredInvites::Delete,
             answered_folders: BTreeMap::new(),
             answered_replies: false,
             arrange: Arrange::Date,
             reverse_sort: false,
+            row_actions: crate::RowAction::DEFAULT.to_vec(),
             work_offline: false,
             ignored: IgnoredIds::default(),
             follow_up: BTreeMap::new(),
@@ -460,6 +690,7 @@ impl Default for Prefs {
             reminders: BTreeMap::new(),
             search_folders: Vec::new(),
             animations: true,
+            reminders_on_top: true,
             compact_on_close: false,
             auto_archive: AutoArchive::default(),
             search_scope: SearchScope::Mailbox,
@@ -467,6 +698,8 @@ impl Default for Prefs {
             keep_photo_location: false,
             clean_links: true,
             auto_pictures: false,
+            all_pictures: false,
+            message_notes: true,
             check_revocation: false,
             sender_addresses: SenderAddresses::Strangers,
             external_tag: false,
@@ -488,6 +721,16 @@ impl Prefs {
     /// a setting otherwise: a setting that can't be read starts as it does for everyone (its name
     /// is in the answer), the others are kept. `None` when `saved` isn't preferences at all.
     pub fn from_saved(saved: &serde_json::Value) -> Option<(Prefs, Vec<String>)> {
+        let (mut p, unread) = Prefs::read_saved(saved)?;
+        // Saved before MailCraft kept whether the work time was set here: one not as it starts
+        // was (no mailbox's could be taken then).
+        if saved.get("workTimeSet").is_none() {
+            p.work_time_set = p.work_time != mailcraft_model::pim::work_hours::WorkPeriod::default() || p.day_hours.keys().any(|d| *d < 7);
+        }
+        Some((p, unread))
+    }
+
+    fn read_saved(saved: &serde_json::Value) -> Option<(Prefs, Vec<String>)> {
         if let Ok(p) = serde_json::from_value::<Prefs>(saved.clone()) {
             return Some((p, Vec::new()));
         }
@@ -505,19 +748,6 @@ impl Prefs {
         serde_json::from_value(serde_json::Value::Object(kept)).ok().map(|p| (p, unread))
     }
 }
-
-/// The accent colours offered by name (issue #8), each `(name, #rrggbb)`: MailCraft's teal
-/// first. Any other colour can be given as `#rrggbb`.
-pub const ACCENTS: [(&str, &str); 8] = [
-    ("teal", "#0e7c86"),
-    ("blue", "#2563c9"),
-    ("indigo", "#4f52b8"),
-    ("violet", "#7a4cc2"),
-    ("rose", "#b8326a"),
-    ("red", "#b83a2c"),
-    ("orange", "#b35a14"),
-    ("green", "#2a7d3a"),
-];
 
 /// Follow-up days read from disk: only what are days (a key too long or empty, a day out of
 /// [`FOLLOW_UP_DAYS`](mailcraft_model::organize::FOLLOW_UP_DAYS), past
@@ -538,9 +768,30 @@ fn checked_reminders<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<
     Ok(kept)
 }
 
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// A weekday, 0 (Monday) to 6 (Sunday): another from a hand-edited file is Monday.
+fn checked_weekday<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    Ok(serde_json::Value::deserialize(d).ok().and_then(|v| v.as_u64()).and_then(|n| u8::try_from(n).ok()).filter(|n| *n < 7).unwrap_or(0))
+}
+
+fn is_default_columns(c: &ListColumns) -> bool {
+    *c == ListColumns::default()
+}
+
+/// A row's buttons read from disk: each once, as many as a row holds.
+fn checked_row_actions<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<crate::RowAction>, D::Error> {
+    Ok(crate::RowAction::tidy(<Vec<crate::RowAction> as serde::Deserialize>::deserialize(d)?))
+}
+
 /// The most words the dictionary keeps, and the longest word.
 pub const DICTIONARY_MAX: usize = 10_000;
 pub const DICTIONARY_WORD_MAX: usize = 100;
+
+/// The most commands AI agents may run without asking (issue #255).
+pub const AGENTS_ALWAYS_MAX: usize = 200;
 
 /// A word as the dictionary keeps it, when it's one: trimmed, one word (no space or control
 /// character), at most [`DICTIONARY_WORD_MAX`] characters.
@@ -557,116 +808,15 @@ fn checked_font<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>
     Ok(read.as_deref().and_then(mailcraft_mime::rich::font_name))
 }
 
+/// The size for new messages read from disk: only one the size box offers
+/// ([`mime::rich::SIZES`]).
+fn checked_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    let read = <Option<serde_json::Value> as serde::Deserialize>::deserialize(d)?;
+    Ok(mailcraft_mime::rich::font_size(read.and_then(|v| v.as_u64()).and_then(|v| u8::try_from(v).ok())))
+}
+
 /// The dictionary's words read from disk: only what are words, up to [`DICTIONARY_MAX`].
 fn checked_words<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Error> {
     let read = <Vec<String> as serde::Deserialize>::deserialize(d)?;
     Ok(read.iter().filter_map(|w| dictionary_word(w)).take(DICTIONARY_MAX).collect())
-}
-
-/// An accent as it's kept: a name from [`ACCENTS`] or `#rrggbb` (lower case); `""` for
-/// MailCraft's own. `None` when it's neither.
-pub fn accent_code(given: &str) -> Option<String> {
-    let g = given.trim().to_ascii_lowercase();
-    if g.is_empty() || g == "teal" || g == "default" {
-        return Some(String::new());
-    }
-    if ACCENTS.iter().any(|(n, _)| *n == g) {
-        return Some(g);
-    }
-    let hex = g.strip_prefix('#').unwrap_or(&g);
-    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("#{hex}"))
-}
-
-/// The colour an accent code stands for (`None`: MailCraft's own).
-pub fn accent_rgb(code: &str) -> Option<[u8; 3]> {
-    let hex = ACCENTS.iter().find(|(n, _)| *n == code).map_or(code, |(_, h)| h);
-    let hex = hex.strip_prefix('#')?;
-    let byte = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
-    Some([byte(0)?, byte(2)?, byte(4)?])
-}
-
-/// The Message-IDs of ignored conversations, each with when it was last added: past
-/// [`IgnoredIds::MAX`] the oldest go (never the ones just added), and they're kept oldest first.
-#[derive(Clone, Debug, Default)]
-pub struct IgnoredIds {
-    ids: HashMap<String, u64>,
-    added: u64,
-}
-
-/// The same ids in the same order (the counts they were added at may differ: read back from a
-/// file, they start again from one).
-impl PartialEq for IgnoredIds {
-    fn eq(&self, other: &Self) -> bool {
-        self.ids.len() == other.ids.len() && self.in_order() == other.in_order()
-    }
-}
-
-impl Eq for IgnoredIds {}
-
-impl IgnoredIds {
-    /// The most ids kept.
-    pub const MAX: usize = 5_000;
-
-    pub fn contains(&self, id: &str) -> bool {
-        self.ids.contains_key(id)
-    }
-
-    pub fn len(&self) -> usize {
-        self.ids.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.ids.is_empty()
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        self.ids.remove(id).is_some()
-    }
-
-    /// The ids, oldest first.
-    pub fn in_order(&self) -> Vec<&str> {
-        let mut all: Vec<(&String, &u64)> = self.ids.iter().collect();
-        all.sort_unstable_by_key(|(_, at)| **at);
-        all.into_iter().map(|(id, _)| id.as_str()).collect()
-    }
-
-    /// Past [`IgnoredIds::MAX`], the oldest go.
-    fn trim(&mut self) {
-        let excess = self.ids.len().saturating_sub(Self::MAX);
-        if excess == 0 {
-            return;
-        }
-        let mut ats: Vec<u64> = self.ids.values().copied().collect();
-        ats.sort_unstable();
-        // Each id was added at its own count: those up to the excess-th oldest go.
-        if let Some(&last_gone) = ats.get(excess - 1) {
-            self.ids.retain(|_, at| *at > last_gone);
-        }
-    }
-}
-
-/// Added, or added again, as the newest; the oldest go past [`IgnoredIds::MAX`].
-impl Extend<String> for IgnoredIds {
-    fn extend<I: IntoIterator<Item = String>>(&mut self, ids: I) {
-        for id in ids {
-            self.added = self.added.saturating_add(1);
-            self.ids.insert(id, self.added);
-        }
-        self.trim();
-    }
-}
-
-/// Saved as a list, oldest first (as a set was saved before, in its own order).
-impl Serialize for IgnoredIds {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(self.in_order())
-    }
-}
-
-impl<'de> Deserialize<'de> for IgnoredIds {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let mut ids = IgnoredIds::default();
-        ids.extend(Vec::<String>::deserialize(d)?);
-        Ok(ids)
-    }
 }

@@ -80,6 +80,14 @@ fn autoarchive_s_settings_are_kept() {
     // Apply these settings to all folders now: each follows the default ones.
     assert_eq!(s.run("autoArchive.applyToAll", &json!({})).unwrap()["cleared"], 2);
     assert!(s.prefs.auto_archive.folders.is_empty());
+    // Saved with the default settings, for all folders: those settings first, then every folder
+    // follows them; settings that can't be saved leave the folders' own as they are.
+    s.run("autoArchive.folder", &json!({"account": id, "folder": "Sent", "archive": "off"})).unwrap();
+    assert!(s.run("autoArchive.set", &json!({"olderThan": 3, "unit": "fortnights", "allFolders": true})).is_err());
+    assert_eq!(s.prefs.auto_archive.folders.len(), 1, "kept: nothing was saved");
+    s.run("autoArchive.set", &json!({"olderThan": 3, "unit": "months", "allFolders": true})).unwrap();
+    assert!(s.prefs.auto_archive.folders.is_empty());
+    assert_eq!(s.prefs.auto_archive.rule.older_than, 3);
 }
 
 /// Due, it asks first: once, and not again until the next period after "Not now". Run, each
@@ -112,6 +120,12 @@ fn autoarchive_asks_then_goes_folder_by_folder() {
     s.clock.now += 2 * DAY;
     s.tick();
     assert!(s.take_auto_archive_ask());
+
+    // Mail that came since is in Projects too: not old, so it stays.
+    let key = MessageKey { account: id.clone(), folder: "INBOX/Projects".into(), validity: 3, uid: 2 };
+    let came = Summary { key, subject: "New plans".into(), date: s.clock.now - DAY, ..Default::default() };
+    file_in(&mut s, came, Some(b"Subject: New plans\r\n\r\nText.\r\n"));
+    s.take_jobs();
 
     // Archive now: the Inbox's group first.
     assert_eq!(s.run("autoArchive.run", &json!({})).unwrap()["groups"], 2);

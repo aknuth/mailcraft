@@ -10,6 +10,10 @@ fn read_all(s: &mut Session) {
         if !s.todo_step() {
             return;
         }
+        // Frames go on while a folder's marks are written; the bar reads it once they are.
+        if let Some(store) = &s.store {
+            store.flush_marks();
+        }
     }
     panic!("the folders were never all read");
 }
@@ -125,19 +129,24 @@ fn tasks_and_flagged_mail_are_listed_by_when_they_are_due() {
 fn things_go_under_the_day_they_are_due() {
     // Thursday 12 November 2026; weeks begin on Monday.
     let thu = mailcraft_model::dates::days_from_civil(2026, 11, 12);
-    let of = |d: i64| TodoGroup::of(Some(thu + d), thu);
-    assert_eq!(TodoGroup::of(None, thu), TodoGroup::NoDate);
+    let of = |d: i64| TodoGroup::of(Some(thu + d), thu, 0);
+    assert_eq!(TodoGroup::of(None, thu, 0), TodoGroup::NoDate);
     assert_eq!((of(-400), of(-1), of(0), of(1)), (TodoGroup::Overdue, TodoGroup::Overdue, TodoGroup::Today, TodoGroup::Tomorrow));
     assert_eq!((of(2), of(3)), (TodoGroup::ThisWeek, TodoGroup::ThisWeek), "Saturday and Sunday");
     assert_eq!((of(4), of(10)), (TodoGroup::NextWeek, TodoGroup::NextWeek), "Monday to Sunday after");
     assert_eq!((of(11), of(4000)), (TodoGroup::Later, TodoGroup::Later));
     // On a Sunday, Monday is tomorrow, and the week after it is next week.
     let sun = thu + 3;
-    assert_eq!(TodoGroup::of(Some(sun + 1), sun), TodoGroup::Tomorrow);
-    assert_eq!(TodoGroup::of(Some(sun + 2), sun), TodoGroup::NextWeek);
+    assert_eq!(TodoGroup::of(Some(sun + 1), sun, 0), TodoGroup::Tomorrow);
+    assert_eq!(TodoGroup::of(Some(sun + 2), sun, 0), TodoGroup::NextWeek);
+    // Weeks from Sunday (issue #444): the Sunday after Thursday starts next week, and on that
+    // Sunday the Saturday after is still this week.
+    assert_eq!(TodoGroup::of(Some(sun), thu, 6), TodoGroup::NextWeek);
+    assert_eq!(TodoGroup::of(Some(sun + 6), sun, 6), TodoGroup::ThisWeek);
+    assert_eq!(TodoGroup::of(Some(sun + 7), sun, 6), TodoGroup::NextWeek);
     // Days no calendar has don't overflow.
-    assert_eq!(TodoGroup::of(Some(i64::MAX), i64::MIN), TodoGroup::Later);
-    assert_eq!(TodoGroup::of(Some(i64::MIN), i64::MAX), TodoGroup::Overdue);
+    assert_eq!(TodoGroup::of(Some(i64::MAX), i64::MIN, 0), TodoGroup::Later);
+    assert_eq!(TodoGroup::of(Some(i64::MIN), i64::MAX, 6), TodoGroup::Overdue);
 }
 
 /// The sample's Projects made a folder of `n` messages, none flagged, open, and every folder's
@@ -253,4 +262,87 @@ fn flagged_mail_is_followed_up_from_the_bar_wherever_it_is() {
     for (key, due) in [("", "today"), ("sample:1:999999:INBOX", "today"), (elsewhere.as_str(), "someday")] {
         assert!(s.run("todo.flag", &json!({"key": key, "due": due})).is_err(), "{key} {due}");
     }
+}
+
+/// Issue #205: the To-Do Bar's appointments are the user's own, as Outlook's bar shows: not a
+/// colleague's calendar opened here (a holiday of theirs was listed under Today), nor one listed
+/// with the user's as someone else's. The Calendar shows them all as before.
+#[test]
+fn the_bars_appointments_are_the_users_own() {
+    use mailcraft_model::ical::CalEvent;
+    use mailcraft_model::pim::{CalendarInfo, LOCAL, StoredEvent, shared_calendar_id};
+    let mut s = sample_session("todo-own");
+    let account = s.accounts[0].config.id.clone();
+    let ana = shared_calendar_id("ana@contoso.example");
+    let p = s.pim_mut(&account);
+    p.calendars.push(CalendarInfo { id: ana.clone(), name: "Ana".into(), read_only: true, ..Default::default() });
+    p.calendars.push(CalendarInfo { id: "sam".into(), name: "Sam".into(), foreign: true, ..Default::default() });
+    for (calendar, summary) in [(LOCAL, "Mine"), (ana.as_str(), "Ana's holiday"), ("sam", "Sam's review")] {
+        let event = CalEvent { uid: summary.into(), summary: summary.into(), start: NOW + 3600, end: NOW + 7200, ..Default::default() };
+        p.events.push(StoredEvent { calendar: calendar.into(), event, ..Default::default() });
+    }
+    let names = |items: Vec<crate::AgendaItem>| {
+        let mut n: Vec<String> = items.into_iter().map(|i| i.summary).filter(|n| n.contains("Mine") || n.contains('\'')).collect();
+        n.sort();
+        n
+    };
+    assert_eq!(names(s.agenda(NOW, NOW + 86_400)), ["Ana's holiday", "Mine", "Sam's review"], "the Calendar's");
+    assert_eq!(names(s.todo_appointments(NOW, NOW + 86_400)), ["Mine"], "the bar's");
+}
+
+/// Issue #433: the user's own calendar unticked in the Calendar (to look at colleagues' alone)
+/// emptied the To-Do Bar's appointments; Outlook's bar shows them whatever the Calendar shows.
+/// A calendar subscribed to by its link keeps to its tick: hidden for its noise, it stays out.
+#[test]
+fn the_bars_appointments_dont_follow_the_calendars_ticks() {
+    use mailcraft_model::ical::CalEvent;
+    use mailcraft_model::pim::{CalendarInfo, LOCAL, StoredEvent, web_calendar_id};
+    let mut s = sample_session("todo-unticked");
+    let account = s.accounts[0].config.id.clone();
+    let holidays = web_calendar_id("https://holidays.example/de.ics");
+    let p = s.pim_mut(&account);
+    p.calendars.push(CalendarInfo { id: holidays.clone(), name: "Holidays".into(), read_only: true, ..Default::default() });
+    for (calendar, summary) in [(LOCAL, "Mine"), (holidays.as_str(), "A holiday")] {
+        let event = CalEvent { uid: summary.into(), summary: summary.into(), start: NOW + 3600, end: NOW + 7200, ..Default::default() };
+        p.events.push(StoredEvent { calendar: calendar.into(), event, ..Default::default() });
+    }
+    let bar = |s: &Session| {
+        let mut n: Vec<String> =
+            s.todo_appointments(NOW, NOW + 86_400).into_iter().map(|i| i.summary).filter(|n| n == "Mine" || n == "A holiday").collect();
+        n.sort();
+        n
+    };
+    assert_eq!(bar(&s), ["A holiday", "Mine"]);
+    for calendar in [LOCAL, holidays.as_str()] {
+        s.run("calendar.show", &json!({"account": account, "calendar": calendar, "shown": false})).unwrap();
+    }
+    assert!(!s.agenda(NOW, NOW + 86_400).iter().any(|i| i.summary == "Mine"), "the Calendar hides it");
+    assert_eq!(bar(&s), ["Mine"], "the bar keeps the user's own");
+}
+
+/// A message marked complete from the bar while its mark is still being written (the store's
+/// thread for marks slow, as on a busy disk) stays off the list: its folder is read again once
+/// the mark is on disk, not before. It was read at once, the window's frame waiting up to ten
+/// seconds for the mark and then reading the folder as it was, flagged: the message came back
+/// (seen as a To-Do Bar test failing in full runs, its marks still to be written).
+#[test]
+fn a_message_marked_complete_stays_off_while_its_mark_is_written() {
+    let mut s = sample_session("todo-marks-waiting");
+    read_all(&mut s);
+    let flagged = mail(&s.todo_items());
+    let key = flagged.iter().find(|(t, ..)| t == "Shot list v2").map(|(.., k)| k.clone()).unwrap();
+    let store = s.store.clone().unwrap();
+    let paused = store.pause_marks();
+    s.run("todo.complete", &json!({"key": key})).unwrap();
+    assert!(store.marks_waiting(), "the mark not written yet");
+    let started = std::time::Instant::now();
+    for _ in 0..20 {
+        s.todo_step();
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "the frames waited for the mark: {:?}", started.elapsed());
+    assert!(!mail(&s.todo_items()).iter().any(|(.., k)| *k == key), "back on the list before its mark was written");
+    drop(paused);
+    assert!(store.flush_marks());
+    read_all(&mut s);
+    assert!(!mail(&s.todo_items()).iter().any(|(.., k)| *k == key), "read again once written: still off");
 }

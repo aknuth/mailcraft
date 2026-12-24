@@ -7,7 +7,13 @@ use crate::session::{Lock, Seal};
 use mailcraft_smime as smime;
 
 mod addresses;
+mod agents;
+mod automatic;
+mod leaving;
 mod pgp;
+mod quick_forward;
+mod sender;
+mod subject;
 
 /// After the test certificates were made, before they run out.
 const LATER: i64 = 1_792_900_000;
@@ -60,7 +66,7 @@ fn security(s: &Session) -> crate::Security {
 fn answer_decrypt(s: &mut Session) {
     for j in s.take_jobs() {
         if let Job::Decrypt { key, cms, .. } = j {
-            let event = match smime::decrypt(&cms, &riley(), &mut rand_core::OsRng) {
+            let event = match smime::decrypt(&cms, &riley(), &mut rand_core::UnwrapErr(getrandom::SysRng)) {
                 Ok((c, authenticated)) => Event::Decrypted { key, content: Some(mailcraft_model::Private(c)), authenticated, error: None },
                 Err(e) => Event::Decrypted { key, content: None, authenticated: false, error: Some(e.to_string()) },
             };
@@ -125,6 +131,11 @@ fn encrypted_mail_is_decrypted_and_kept_off_the_web() {
     assert!(!sec.unauthenticated(), "signed inside: it can't have been changed");
     // A reply to encrypted mail is encrypted and signed.
     s.run("mail.reply", &json!({})).unwrap();
+    let c = s.compose.clone().unwrap();
+    assert!(c.encrypt && c.sign);
+    s.run("compose.discard", &json!({})).unwrap();
+    // So is the message forwarded whole.
+    s.run("mail.forwardAsAttachment", &json!({})).unwrap();
     let c = s.compose.clone().unwrap();
     assert!(c.encrypt && c.sign);
     s.run("compose.discard", &json!({})).unwrap();
@@ -199,7 +210,7 @@ fn sending_signs_and_encrypts_to_known_people_only() {
         raw: Some(mailcraft_model::Private(b"From: riley@studio.example\r\nSubject: Plan\r\n\r\nsealed\r\n".to_vec())),
         error: None,
     });
-    assert!(s.compose.as_ref().is_none_or(|c| c.id != id) && s.composes.iter().all(|c| c.id != id), "it went");
+    assert!(s.all_composes().all(|c| Some(c.id) != sent["protecting"].as_u64()), "it went");
     // With the certificate out of date, nothing is signed with it.
     let now = s.clock.now;
     s.clock.now = now + 86_400 * 1000;
@@ -212,8 +223,7 @@ fn sending_signs_and_encrypts_to_known_people_only() {
     // Signing fails on the way: said over the message, which stays.
     s.run("mail.new", &json!({})).unwrap();
     s.run("compose.update", &json!({"to": "ana@posteo.example", "subject": "Again"})).unwrap();
-    s.run("compose.send", &json!({})).unwrap();
-    let id = s.compose.as_ref().unwrap().id;
+    let id = s.run("compose.send", &json!({})).unwrap()["request"].as_u64().unwrap();
     s.apply(Event::Protected { account: "sample".into(), id, raw: None, error: Some("the key is gone".into()) });
     let c = s.compose.clone().unwrap();
     assert!(!c.sending && c.error.as_deref().is_some_and(|e| e.contains("the key is gone")));
@@ -257,7 +267,7 @@ fn an_older_certificate_is_kept_for_reading() {
         b"Content-Type: text/plain\r\n\r\nFrom last year.\r\n",
         std::slice::from_ref(&old.chain[0]),
         smime::Cipher::Aes256Gcm,
-        &mut rand_core::OsRng,
+        &mut rand_core::UnwrapErr(getrandom::SysRng),
     )
     .unwrap();
     let outer = b"From: Ana <ana@posteo.example>\r\nTo: riley@studio.example\r\nSubject: Old\r\nDate: Sat, 24 Oct 2026 09:00:00 +0000\r\nMessage-ID: <old@posteo.example>\r\n";
@@ -326,7 +336,7 @@ fn protected_headers_are_the_ones_shown() {
 Message-ID: <hp1@studio.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nInside.\r\n";
     let (outer, entity) = mailcraft_mime::smime::entity_of(raw);
     let (_, protected) = mailcraft_mime::smime::protect_headers(&outer, &entity, false, false);
-    let signature = smime::sign(&protected, &riley(), LATER, &mut rand_core::OsRng).unwrap();
+    let signature = smime::sign(&protected, &riley(), LATER, &mut rand_core::UnwrapErr(getrandom::SysRng)).unwrap();
     // On the way, someone changed the subject outside the signature.
     let changed = String::from_utf8_lossy(&outer).replace("The real subject", "Changed on the way").into_bytes();
     let sent = mailcraft_mime::smime::signed_message(&changed, &protected, &signature, "=_t1");
@@ -335,21 +345,7 @@ Message-ID: <hp1@studio.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plai
     assert!(sec.headers);
     assert_eq!(sec.signed.unwrap().seal, Seal::Trusted);
     assert_eq!(s.reading.as_ref().unwrap().parsed.as_ref().unwrap().subject, "The real subject");
-
-    // Found in review: the signature was checked for the sender on the outside, and the one
-    // inside was shown. Riley signs a message that names someone else inside: the name shown
-    // is the one inside, and the signature isn't theirs.
-    let raw = b"From: The Director <director@posteo.example>\r\nTo: riley@studio.example\r\nSubject: Pay this today\r\n\
-Date: Sat, 24 Oct 2026 09:00:00 +0000\r\nMessage-ID: <hp2@studio.example>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nInside.\r\n";
-    let (outer, entity) = mailcraft_mime::smime::entity_of(raw);
-    let (_, protected) = mailcraft_mime::smime::protect_headers(&outer, &entity, false, false);
-    let signature = smime::sign(&protected, &riley(), LATER, &mut rand_core::OsRng).unwrap();
-    let outside = String::from_utf8_lossy(&outer).replace("The Director <director@posteo.example>", "Riley <riley@studio.example>").into_bytes();
-    let sent = mailcraft_mime::smime::signed_message(&outside, &protected, &signature, "=_t2");
-    open_raw(&mut s, 9352, &sent);
-    assert_eq!(s.reading.as_ref().unwrap().parsed.as_ref().unwrap().from.email, "director@posteo.example");
-    let seal = security(&s).signed.unwrap().seal;
-    assert!(matches!(&seal, Seal::Untrusted(p) if p.iter().any(|p| matches!(p, smime::Problem::OtherAddress(_)))), "{seal:?}");
+    // One that names someone else inside than its signature is by: `smime/sender.rs`.
 }
 
 #[test]

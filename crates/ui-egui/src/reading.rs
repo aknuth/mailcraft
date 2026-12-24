@@ -4,6 +4,7 @@
 use egui::{Align, Color32, Margin, Rect, RichText, Sense, Ui, vec2};
 use mailcraft_engine::mime::{self, AttachmentKind};
 use mailcraft_engine::model::contacts::Contact;
+use mailcraft_engine::model::written_links::{WrittenLink, written_links};
 use mailcraft_engine::model::{MessageKey, Summary, addr, dates};
 use mailcraft_engine::{InviteProblem, Session, model::EmailAddress};
 use serde_json::json;
@@ -14,12 +15,21 @@ use crate::theme::{self, Tokens};
 use crate::{Action, UiState, widgets};
 
 mod attachments;
-pub(crate) mod blitz;
+pub(crate) use body::blitz;
 pub(crate) mod body;
 mod compose;
+mod folding;
 mod frame_lru;
 mod header;
-mod invite_day;
+pub(crate) use header::subject_box_holds;
+#[cfg(test)]
+pub(crate) use header::subject_edit_id;
+mod invite;
+use invite::invite_card;
+#[cfg(test)]
+pub(crate) use invite::invite_repeats_for_tests;
+#[cfg(test)]
+pub(crate) use invite::invite_when;
 mod long_text;
 mod people;
 mod pictures;
@@ -35,6 +45,7 @@ pub(crate) use attachments::ShownAttachment;
 pub(crate) use attachments::VIDEO_THUMBS;
 pub(crate) use attachments::bound_video_frames;
 pub(crate) use attachments::decode;
+pub(crate) use attachments::decode_pixels;
 pub(crate) use attachments::decode_pixels as picture_pixels;
 #[cfg(test)]
 pub(crate) use attachments::previewed_text;
@@ -44,13 +55,15 @@ pub(crate) use body::WEB_PICTURES;
 pub(crate) use body::picture_menu_for_tests;
 use body::*;
 pub(crate) use body::{Marked, marked_job, subject_marks, text_marks};
+pub(crate) use compose::TableCards;
 pub use compose::compose_window;
 #[cfg(test)]
 pub(crate) use compose::parse_local;
+pub(crate) use compose::recipients as compose_chips;
 #[cfg(test)]
 pub(crate) use compose::send_block_text;
 use compose::*;
-pub(crate) use compose::{ComposeAlert, Suggested};
+pub(crate) use compose::{ComposeAlert, Suggested, dragged};
 pub(crate) use frame_lru::FrameLru;
 pub(crate) use long_text::LongText;
 #[cfg(test)]
@@ -90,24 +103,16 @@ pub fn show(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Actio
     });
 }
 
-/// A message in a window of its own. What it asks for applies to that message: it becomes the
-/// open one first.
+/// A message in a window of its own. What it asks for applies to that message, which stands in
+/// for the open one as it's done ([`Action::InWindow`]): the main window stays as it is, and
+/// needn't have the message in its list.
 pub fn window(s: &mut Session, st: &mut UiState, ui: &mut Ui, w: mailcraft_engine::Reading, acts: &mut Vec<Action>) {
     let key = w.key.clone();
-    let saved = s.reading.replace(w);
+    st.read_aside = Some(s.reading.replace(w));
     let mut mine = Vec::new();
     message(s, st, ui, &mut mine, true);
-    s.reading = saved;
-    if mine.is_empty() {
-        return;
-    }
-    // An opened file is in no list to open it from: it stands in as the open message instead.
-    if s.opened_file_name(&key).is_some() {
-        acts.extend(mine.into_iter().map(|a| Action::InWindow(key.clone(), Box::new(a))));
-    } else {
-        acts.push(Action::Open(key));
-        acts.extend(mine);
-    }
+    s.reading = st.read_aside.take().flatten();
+    acts.extend(mine.into_iter().map(|a| Action::InWindow(key.clone(), Box::new(a))));
 }
 
 /// One message's "Show as plain text", in its More actions (⋯): here rather than over the text,
@@ -137,7 +142,7 @@ struct Open<'a> {
 fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action>, in_window: bool) {
     let t = st.tokens;
     let Some(r) = s.reading.clone() else { return };
-    let summary = s.summary(&r.key).cloned();
+    let summary = if in_window { s.known_summary(&r.key) } else { s.summary(&r.key) }.cloned();
     // Being read and parsed on the reading lane (a frame or a few): its subject and a spinner.
     let getting_ready = s.body_waiting(&r.key);
     // A chip clicked a moment ago: its preview, unless that click became a double-click.
@@ -163,7 +168,8 @@ fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action
     if let Some(p) = pinned {
         let o = Open { r: &r, p, summary: summary.as_ref(), in_window };
         let top = ui.cursor().top();
-        egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 0 }).show(ui, |ui| {
+        // The subject on the list's title's line (READING_TOP: 18 put it 8 points under it).
+        egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: READING_TOP, bottom: 0 }).show(ui, |ui| {
             header::header(s, st, ui, &o, header::Part::Pinned, acts);
             attachments_strip(s, st, ui, &o, shown_formatted(s, st, &r.key, p), acts);
         });
@@ -173,16 +179,24 @@ fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action
         ui.painter().line_segment([egui::pos2(line.left() + 24.0, edge), egui::pos2(line.right() - 24.0, edge)], egui::Stroke::new(1.0, t.border));
     }
     egui::ScrollArea::vertical().auto_shrink(false).id_salt(("reading", in_window, r.key.to_id(), viewing)).show(ui, |ui| {
-        let top = if pinned.is_some() { 12 } else { 18 };
+        // Scrolled by a key of the user's own (issue #414); a page keeps a line or two in sight. At
+        // once: a press while egui still animated the last one cut that one short.
+        if !in_window && let Some((_, steps, pages)) = s.reading_scroll.take().filter(|(k, ..)| *k == r.key) {
+            let page = (ui.clip_rect().height() - 40.0).max(60.0);
+            let by = steps as f32 * 60.0 + pages as f32 * page;
+            ui.scroll_with_delta_animation(vec2(0.0, -by), egui::style::ScrollAnimation::none());
+        }
+        let top = if pinned.is_some() { 12 } else { READING_TOP };
         egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top, bottom: 24 }).show(ui, |ui| {
             let Some(p) = &r.parsed else {
-                not_ready(ui, &t, &r, summary.as_ref(), getting_ready, acts);
+                not_ready(ui, &t, &r, summary.as_ref(), getting_ready, in_window, acts);
                 return;
             };
             let o = Open { r: &r, p, summary: summary.as_ref(), in_window };
             if pinned.is_some() {
+                let below_edge = ui.cursor().top();
                 header::header(s, st, ui, &o, header::Part::Scrolled, acts);
-                message_text(s, st, ui, &o, shown_formatted(s, st, &r.key, p), acts);
+                message_text(s, st, ui, &o, shown_formatted(s, st, &r.key, p), Some(below_edge), acts);
                 return;
             }
             // Previewing an attachment: back to the message, and what can be done with the file.
@@ -214,14 +228,22 @@ fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action
                 attachment_preview(s, st, ui, &r.key, p, a, acts);
                 return;
             }
-            message_text(s, st, ui, &o, formatted, acts);
+            message_text(s, st, ui, &o, formatted, None, acts);
         });
     });
 }
 
 /// A message not read yet: why it couldn't be (and Try again), or its subject and a spinner while
 /// it's read and parsed, or downloaded.
-fn not_ready(ui: &mut Ui, t: &Tokens, r: &mailcraft_engine::Reading, summary: Option<&Summary>, getting_ready: bool, acts: &mut Vec<Action>) {
+fn not_ready(
+    ui: &mut Ui,
+    t: &Tokens,
+    r: &mailcraft_engine::Reading,
+    summary: Option<&Summary>,
+    getting_ready: bool,
+    in_window: bool,
+    acts: &mut Vec<Action>,
+) {
     if !getting_ready {
         ui.add_space(30.0);
     }
@@ -233,7 +255,8 @@ fn not_ready(ui: &mut Ui, t: &Tokens, r: &mailcraft_engine::Reading, summary: Op
                 ui.label(RichText::new(tf!("This message couldn't be downloaded: {error}", error = e)).color(t.dim));
             });
             if ui.button(tl!("Try again")).clicked() {
-                acts.push(Action::Open(r.key.clone()));
+                // In its window, read again there.
+                acts.push(if in_window { Action::Run("message.popOut", json!({"key": r.key.to_id()})) } else { Action::Open(r.key.clone()) });
             }
         }
         None if getting_ready => {
@@ -272,20 +295,22 @@ fn attachments_strip(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, f
     if files.is_empty() {
         return;
     }
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(if files.len() == 1 { tl!("1 attachment").to_string() } else { tf!("{n} attachments", n = files.len()) })
-                .color(t.dim)
-                .small(),
-        );
-        // Its text came first (issue #24): the files are on their way.
-        if r.text_first {
-            ui.add(egui::Spinner::new().size(11.0));
-            ui.label(RichText::new(tl!("Downloading the attachments…")).color(t.dim).small());
-        } else if files.len() > 1 && ui.link(RichText::new(tl!("Save all…")).small()).clicked() {
-            acts.push(Action::SaveAll);
-        }
-    });
+    // How many, over two or more (over one, it said what the chip under it shows); nothing over
+    // one but its chip.
+    if files.len() > 1 || r.text_first {
+        crate::bidi::horizontal(ui, |ui| {
+            if files.len() > 1 {
+                ui.label(RichText::new(tf!("{n} attachments", n = files.len())).color(t.dim).small());
+            }
+            // Its text came first (issue #24): the files are on their way.
+            if r.text_first {
+                ui.add(egui::Spinner::new().size(11.0));
+                ui.label(RichText::new(tl!("Downloading the attachments…")).color(t.dim).small());
+            } else if files.len() > 1 && ui.link(RichText::new(tl!("Save all…")).small()).clicked() {
+                acts.push(Action::SaveAll);
+            }
+        });
+    }
     // Wrapped into rows, scrolling past three, as Outlook's are.
     widgets::chip_grid(ui, egui::Id::unique(("attachments", r.key.to_id())), files.len(), 240.0, 400.0, CHIP_H, 3, |ui, i, w| {
         if let Some(a) = files.get(i) {
@@ -297,37 +322,45 @@ fn attachments_strip(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, f
 
 /// The message's text, under the bars about it (words hidden, its formatting, its mailing list):
 /// formatted, or plain, selected as one whatever it's drawn as.
-fn message_text(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, formatted: bool, acts: &mut Vec<Action>) {
+/// `edge`: where the kept header's edge (its own line) leaves off, when it's kept at the top: the
+/// text's line is drawn only if something came between them.
+fn message_text(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, formatted: bool, edge: Option<f32>, acts: &mut Vec<Action>) {
     let t = st.tokens;
     let (r, p) = (o.r, o.p);
-    if p.hidden_words > 0 {
+    // Unless the notes are turned off (issue #276).
+    if p.hidden_words > 0 && s.prefs.message_notes {
         hidden_bar(&t, ui, &r.key, p);
     }
     if p.had_html {
         html_bar(s, &t, ui, &r.key, p, formatted, acts);
     }
+    // A mailing list's way out (issue #272): a link, opened as a message's links are (a web page
+    // in the browser, a mail address a new message), all of it on hover and copied from its menu.
     if let Some(u) = &p.unsubscribe {
-        ui.label(RichText::new(tf!("Mailing list: unsubscribe at {address}", address = widgets::shorten(u, 80))).color(t.faint).small());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new(tl!("Mailing list:")).color(t.faint).small());
+            let link = ui.add(egui::Link::new(RichText::new(tl!("Unsubscribe")).small())).on_hover_text(u.as_str());
+            if link.clicked() {
+                acts.push(Action::OpenUrl(u.clone()));
+            }
+            crate::menus::right_click(&link, |ui| {
+                if ui.button(tl!("Copy link")).clicked() {
+                    ui.ctx().copy_text(u.clone());
+                    ui.close();
+                }
+            });
+        });
         ui.add_space(6.0);
     }
-    // In the dark theme: the message on a light page or the dark one, switched here too (issue #109).
-    if t.dark {
-        // A row of its own, its height only (a layout of the rest took all the height left, and
-        // the text went below the pane).
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let (icon, tip) = if s.prefs.light_messages {
-                (Icon::Moon, "Show messages on the dark background")
-            } else {
-                (Icon::Sun, "Show messages on a light background")
-            };
-            if widgets::tiny_icon_button(ui, icon, tip, &t).clicked() {
-                acts.push(Action::Run("view.lightMessages", json!({})));
-            }
-        });
-    }
+    // Right under the kept header's line (the space between two parts of a column apart), a
+    // second would make two with nothing between.
     let sep = ui.available_rect_before_wrap();
-    ui.painter().line_segment([sep.left_top(), sep.right_top()], egui::Stroke::new(1.0, t.border));
-    ui.add_space(12.0);
+    let nothing = ui.spacing().item_spacing.y + 1.0;
+    if edge.is_none_or(|at| sep.top() > at + nothing) {
+        ui.painter().line_segment([sep.left_top(), sep.right_top()], egui::Stroke::new(1.0, t.border));
+        ui.add_space(12.0);
+    }
     if han_missing(ui, &p.text) {
         st.han_missing = true;
     }
@@ -335,7 +368,7 @@ fn message_text(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, format
         // The light theme's colours for the text, on its page: put back once it's drawn.
         let light = theme::Tokens::light();
         st.tokens = light;
-        egui::Frame::new().fill(light.surface).corner_radius(6).inner_margin(Margin::same(14)).show(ui, |ui| {
+        egui::Frame::new().fill(light.surface).corner_radius(crate::sizes::SURFACE_RADIUS).inner_margin(Margin::same(14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             // Text drawn in the visuals' colour (plain text, labels) and links too, here only.
             let v = ui.visuals_mut();
@@ -353,7 +386,6 @@ fn message_text(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, format
 
 /// The message's text itself, in the reading pane's colours (`st.tokens`).
 fn message_body(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, formatted: bool, acts: &mut Vec<Action>) {
-    let t = st.tokens;
     let (r, p) = (o.r, o.p);
     // The text is selected as one, whatever it's drawn as (`text_selection`).
     text_selection::begin(st, ui, ui.scope_id().with(("message-text", r.key.to_id())), o.in_window);
@@ -367,15 +399,11 @@ fn message_body(s: &Session, st: &mut UiState, ui: &mut Ui, o: &Open<'_>, format
         rich_body(s, st, ui, &r.key, p, acts);
     } else if p.text.len() > long_text::LONG {
         // Laid out by what's in view: whole, a long one took a frame of its own to lay out.
-        long_text::plain(st, ui, ui.scope_id().with(("long-text", r.key.to_id())), &p.text);
-    } else if crate::bidi::has_rtl(&p.text) {
-        // Right-to-left text, against the right edge where it starts; selected with the
-        // pointer as it reads, and right-click copies it as written too.
-        let job = egui::text::LayoutJob::simple(p.text.clone(), theme::regular(14.5), t.text, ui.available_width());
-        let r = text_selection::rtl_run(st, ui, job);
-        rtl_copy_menu(&r, None, &p.text);
+        long_text::plain(st, ui, ui.scope_id().with(("long-text", r.key.to_id())), &p.text, s.prefs.clean_links, acts);
     } else {
-        text_selection::run(st, ui, RichText::new(&p.text).font(theme::regular(14.5)).color(t.text), None);
+        let links = written_links(&p.text);
+        let text = PlainText { text: &p.text, links: &links, rtl: crate::bidi::has_rtl(&p.text), clean: s.prefs.clean_links };
+        plain(st, ui, &text, 0..p.text.len(), acts);
     }
     // Laid out by what's in view, a long text's copy of all of it is its text.
     let long = if formatted { long_text::many_lines(p) } else { p.text.len() > long_text::LONG };
@@ -398,7 +426,7 @@ pub(crate) fn external_tag(ui: &mut Ui, t: &Tokens) -> egui::Response {
 
 /// A message file opened to be looked at (issue #56): where it's from, and what it's spared.
 fn opened_file_bar(t: &Tokens, ui: &mut Ui, name: &str) {
-    egui::Frame::new().fill(t.chrome).stroke(egui::Stroke::new(1.0, t.border)).corner_radius(6).inner_margin(Margin::symmetric(10, 6)).show(
+    egui::Frame::new().fill(t.chrome).stroke(egui::Stroke::new(1.0, t.border)).corner_radius(crate::sizes::SURFACE_RADIUS).inner_margin(Margin::symmetric(10, 6)).show(
         ui,
         |ui| {
             ui.set_width(ui.available_width());
@@ -435,136 +463,28 @@ pub(crate) fn sender_warning(t: &Tokens, ui: &mut Ui, w: &mailcraft_engine::mode
             tf!("Careful: you know {name} as {known}, but this comes from {real}.", name = name, known = known, real = real)
         }
     };
-    egui::Frame::new().fill(t.danger.gamma_multiply(0.12)).corner_radius(6).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-            icons::paint(ui.painter(), r, Icon::Warning, t.danger);
-            ui.vertical(|ui| {
-                ui.label(RichText::new(what).color(t.text));
-                ui.label(
-                    RichText::new(tl!("Don't open its links or attachments, or answer it, unless you're sure who sent it.")).color(t.dim).small(),
-                );
+    egui::Frame::new().fill(t.danger.gamma_multiply(0.12)).corner_radius(crate::sizes::SURFACE_RADIUS).inner_margin(Margin::symmetric(10, 8)).show(
+        ui,
+        |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                icons::paint(ui.painter(), r, Icon::Warning, t.danger);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(what).color(t.text));
+                    ui.label(
+                        RichText::new(tl!("Don't open its links or attachments, or answer it, unless you're sure who sent it.")).color(t.dim).small(),
+                    );
+                });
             });
-        });
-    });
+        },
+    );
     ui.add_space(8.0);
 }
 
-/// When an invitation's event is, as its card says: the day alone for an all-day one (its start
-/// is a local midnight), else the date and time it starts and the time it ends.
-pub(crate) fn invite_when(e: &mailcraft_engine::model::ical::CalEvent, s: &Session) -> String {
-    if e.all_day {
-        crate::i18n::date(&dates::day_text(s.clock.local_day(s.clock.utc(e.start)), &s.clock))
-    } else {
-        format!("{} – {}", crate::i18n::date(&dates::full_time(e.start, &s.clock)), crate::calendar::hm(e.end, s))
-    }
-}
-
-/// A meeting invitation (or an answer to one, or a cancellation) carried by the message.
-fn invite_card(s: &Session, st: &mut UiState, ui: &mut Ui, key: &MessageKey, acts: &mut Vec<Action>) {
-    // Its files still coming: looked for once they're here (what's shown, not read again).
-    if s.reading.as_ref().is_some_and(|r| &r.key == key && r.text_first) {
-        return;
-    }
-    let fresh = st.invite.as_ref().is_some_and(|(k, rev, _, _)| k == key && *rev == s.pim_revision);
-    if !fresh {
-        let inv = s.invite();
-        // How a request fits the calendar: worked out with it, not each frame.
-        let day = inv.as_ref().filter(|i| i.method == "REQUEST" && i.problem.is_none()).and_then(|i| s.invite_day(&i.event));
-        st.invite = Some((key.clone(), s.pim_revision, inv, day));
-    }
-    let Some(inv) = st.invite.as_ref().and_then(|(_, _, i, _)| i.clone()) else { return };
-    let day = st.invite.as_ref().and_then(|(_, _, _, d)| d.clone());
-    let t = st.tokens;
-    let e = &inv.event;
-    egui::Frame::new().fill(t.accent_soft).corner_radius(8).inner_margin(Margin::same(12)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-            icons::paint(ui.painter(), r, Icon::Calendar, t.accent);
-            ui.vertical(|ui| {
-                ui.label(RichText::new(&e.summary).font(theme::bold(15.0)).color(t.text));
-                ui.label(RichText::new(invite_when(e, s)).color(t.dim));
-                if !e.location.is_empty() {
-                    ui.label(RichText::new(&e.location).color(t.dim));
-                }
-            });
-        });
-        ui.add_space(6.0);
-        // One that can't be taken in says why, and offers nothing to do.
-        if let Some(why) = inv.problem {
-            let text = match why {
-                InviteProblem::NotFromOrganizer => tl!("This update wasn't sent by the meeting's organizer, so it can't change your calendar."),
-                InviteProblem::NotFromGuest => tl!("This answer wasn't sent by the guest it's from, so it can't be recorded."),
-                InviteProblem::OutOfDate => tl!("This invitation is out of date: your calendar has a newer version."),
-            };
-            ui.label(RichText::new(text).color(t.danger));
-            return;
-        }
-        match inv.method.as_str() {
-            "REQUEST" => {
-                // How it fits the calendar, and the hours around it (issue #194).
-                if let Some(day) = &day {
-                    invite_day::show(s, &t, ui, e, day, acts);
-                    ui.add_space(6.0);
-                }
-                ui.horizontal_wrapped(|ui| {
-                    let current = match inv.answer.as_str() {
-                        "ACCEPTED" => Some("You accepted."),
-                        "TENTATIVE" => Some("You said maybe."),
-                        "DECLINED" => Some("You declined."),
-                        _ => None,
-                    };
-                    if let Some(c) = current {
-                        ui.label(RichText::new(tl!(c)).color(t.text));
-                    }
-                    for (label, code, icon) in
-                        [("Accept", "accepted", Icon::Read), ("Tentative", "tentative", Icon::Clock), ("Decline", "declined", Icon::Close)]
-                    {
-                        if widgets::pill_button(ui, icon, label, &t).clicked() {
-                            acts.push(Action::Run("invite.respond", json!({"answer": code})));
-                        }
-                    }
-                    if inv.in_calendar && ui.link(tl!("Show in calendar")).clicked() {
-                        show_day(e.start, s, acts);
-                    }
-                });
-            }
-            "CANCEL" => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(tl!("This event was cancelled.")).color(t.danger));
-                    if inv.in_calendar && widgets::pill_button(ui, Icon::Delete, "Remove from calendar", &t).clicked() {
-                        acts.push(Action::Run("invite.apply", json!({})));
-                    }
-                });
-            }
-            _ => {
-                if let Some(who) = &inv.replier {
-                    let name = if who.name.is_empty() { who.email.clone() } else { who.name.clone() };
-                    let line = match who.partstat.as_str() {
-                        "ACCEPTED" => tf!("{name} accepted.", name = name),
-                        "DECLINED" => tf!("{name} declined.", name = name),
-                        "TENTATIVE" => tf!("{name} said maybe.", name = name),
-                        _ => tf!("{name} answered.", name = name),
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(line).color(t.text));
-                        if inv.in_calendar && widgets::pill_button(ui, Icon::Calendar, "Record the answer", &t).clicked() {
-                            acts.push(Action::Run("invite.apply", json!({})));
-                        }
-                    });
-                }
-            }
-        }
-    });
-    ui.add_space(10.0);
-}
-
-/// Show the calendar on the day of a time.
-fn show_day(t: i64, s: &Session, acts: &mut Vec<Action>) {
-    crate::calendar::show_day(s.clock.local_day(t), acts);
-}
+/// How far down the pane the subject starts: as far as the list's title, beside it, so the two
+/// headings share a line.
+const READING_TOP: i8 = 10;
 
 /// The reading pane with no message in it, saying `msg` (as shown: its callers translate it).
 fn empty(ui: &mut Ui, t: &Tokens, msg: &str) {
@@ -573,7 +493,8 @@ fn empty(ui: &mut Ui, t: &Tokens, msg: &str) {
 
 /// The messages of the open one's conversation, the oldest first: those in this list, and the
 /// user's own from Sent Items (`aside`, issue #148), dimmed with their folder's name and opened
-/// in a window of their own, as Outlook shows a conversation's messages from other folders.
+/// in a window of their own, as Outlook shows a conversation's messages from other folders. A long
+/// one folds its middle ([`folding`], issue #412).
 fn thread_list(
     s: &Session,
     t: &Tokens,
@@ -587,44 +508,75 @@ fn thread_list(
         if thread.is_empty() { s.summary(open).into_iter().collect() } else { thread.iter().filter_map(|k| s.summary(k)).collect() };
     let mut rows: Vec<(&Summary, bool)> = here.into_iter().map(|m| (m, false)).chain(aside.iter().map(|m| (&**m, true))).collect();
     rows.sort_by_key(|(m, _)| m.when());
-    egui::Frame::new().fill(t.chrome).stroke(egui::Stroke::new(1.0, t.border)).corner_radius(8).inner_margin(Margin::symmetric(10, 8)).show(
-        ui,
-        |ui| {
-            ui.label(RichText::new(tf!("{n} messages in this conversation", n = rows.len())).color(t.dim).small());
-            for (m, sent) in rows {
-                let k = &m.key;
-                let current = k == open;
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-                if current || resp.hovered() {
-                    ui.painter().rect_filled(rect, 4.0, if current { t.accent_soft } else { t.hover_row });
+    let folded = folding::lines(ui, &rows, open);
+    // A plain list under its caption, as the message's own parts are (it was a box of its own, a
+    // fourth kind of container in the pane).
+    egui::Frame::new().inner_margin(Margin::symmetric(0, 2)).show(ui, |ui| {
+        let caption = RichText::new(tf!("{n} messages in this conversation", n = rows.len())).color(t.dim).small();
+        if folded.unfolded {
+            // As high as the caption alone, so nothing moves as it unfolds.
+            ui.scope(|ui| {
+                ui.spacing_mut().interact_size.y = ui.text_style_height(&egui::TextStyle::Small);
+                crate::bidi::horizontal(ui, |ui| {
+                    ui.label(caption);
+                    if ui.link(RichText::new(tl!("Show fewer")).color(t.accent).small()).clicked() {
+                        folding::unfold(ui, false);
+                    }
+                });
+            });
+        } else {
+            ui.label(caption);
+        }
+        ui.add_space(2.0);
+        for line in folded.lines {
+            let (m, sent) = match line {
+                folding::Line::More(n) => {
+                    if folding::more_row(ui, t, n).clicked() {
+                        folding::unfold(ui, true);
+                    }
+                    continue;
                 }
-                let font = if !m.flags.seen && !sent { theme::bold(13.0) } else { theme::regular(13.0) };
-                let p = ui.painter_at(rect);
-                // Who, the first words and when, each in its own room: the words ran on under
-                // the time in a narrow pane, and a long name under the words. One from Sent
-                // Items says so before its time.
-                let folder = sent
-                    .then(|| s.account(&k.account).and_then(|a| a.folder(mailcraft_engine::model::FolderRole::Sent)).map(crate::i18n::folder))
-                    .flatten();
-                let date = crate::i18n::date(&dates::list_time(m.when(), &s.clock));
-                let when = p.layout_no_wrap(folder.map_or(date.clone(), |f| format!("{f} · {date}")), theme::regular(12.0), t.dim);
-                let who = widgets::one_line(ui, m.from.display(), font, if sent { t.dim } else { t.text }, 154.0);
-                let mid = |g: &egui::Galley| rect.center().y - g.size().y / 2.0;
-                let room = rect.width() - 170.0 - when.size().x - 20.0;
-                p.galley(egui::pos2(rect.left() + 8.0, mid(&who)), who, t.text);
-                if room > 24.0 {
-                    let words = widgets::one_line(ui, &m.preview, theme::regular(12.5), t.dim, room);
-                    p.galley(egui::pos2(rect.left() + 170.0, mid(&words)), words, t.dim);
-                }
-                p.galley(egui::pos2(rect.right() - 8.0 - when.size().x, mid(&when)), when, t.dim);
-                if resp.clicked() && sent {
-                    acts.push(Action::Run("message.popOut", json!({"key": k.to_id()})));
-                } else if resp.clicked() && !current {
-                    acts.push(Action::Open(k.clone()));
-                }
+                folding::Line::Message(i) => match rows.get(i) {
+                    Some(&row) => row,
+                    None => continue,
+                },
+            };
+            let k = &m.key;
+            let current = k == open;
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+            if current || resp.hovered() {
+                ui.painter().rect_filled(rect, 4.0, if current { t.accent_soft } else { t.hover_row });
             }
-        },
-    );
+            let font = if !m.flags.seen && !sent { theme::semibold(crate::sizes::BODY) } else { theme::regular(crate::sizes::BODY) };
+            let p = ui.painter_at(rect);
+            // Who, the first words and when, each in its own room: the words ran on under
+            // the time in a narrow pane, and a long name under the words. One from Sent
+            // Items says so before its time.
+            let folder = sent
+                .then(|| s.account(&k.account).and_then(|a| a.folder(mailcraft_engine::model::FolderRole::Sent)).map(crate::i18n::folder))
+                .flatten();
+            let date = crate::i18n::date(&dates::list_time(m.when(), &s.clock));
+            let when = p.layout_no_wrap(folder.map_or(date.clone(), |f| format!("{f} · {date}")), theme::regular(crate::sizes::CAPTION), t.dim);
+            let who = widgets::one_line(ui, m.from.display(), font, if sent { t.dim } else { t.text }, 154.0);
+            let mid = |g: &egui::Galley| rect.center().y - g.size().y / 2.0;
+            let room = rect.width() - 170.0 - when.size().x - 20.0;
+            // Placed as for left to right, mirrored in Arabic and Hebrew: who at the right, when
+            // at the left, as the message list has them.
+            let mr = crate::bidi::Mirror::new(rect);
+            let at = |x: f32, g: &egui::Galley| egui::pos2(mr.start(x, g.size().x), mid(g));
+            p.galley(at(rect.left() + 8.0, &who), who, t.text);
+            if room > 24.0 {
+                let words = widgets::one_line(ui, &m.preview, theme::regular(crate::sizes::CAPTION), t.dim, room);
+                p.galley(at(rect.left() + 170.0, &words), words, t.dim);
+            }
+            p.galley(at(rect.right() - 8.0 - when.size().x, &when), when, t.dim);
+            if resp.clicked() && sent {
+                acts.push(Action::Run("message.popOut", json!({"key": k.to_id()})));
+            } else if resp.clicked() && !current {
+                acts.push(Action::Open(k.clone()));
+            }
+        }
+    });
 }
 
 /// Whether `text` has Chinese characters (or kana, hangul) that no font installed now can draw:

@@ -21,12 +21,30 @@ pub struct FakeSub {
     mark: u64,
 }
 
+/// The cookie the fake's load balancer gives a subscription asked for with affinity (issue #145).
+pub(super) const BACKEND: &str = "X-BackEndOverrideCookie=MBX1~2b5e";
+
 impl Data {
-    /// What every mail folder holds now.
+    /// Whether a request lands on the other server of a load-balanced pair ([`Data::balanced`]):
+    /// a look at a subscription without its server's cookie does, every other time, and that
+    /// server hasn't it.
+    pub(super) fn lands_elsewhere(&mut self, op: &str, affine: bool, cookie: &str) -> bool {
+        if !self.balanced || op != "GetEvents" || (affine && cookie.split(';').any(|c| c.trim() == BACKEND)) {
+            return false;
+        }
+        self.balance_turn = !self.balance_turn;
+        self.balance_turn
+    }
+
+    /// What every folder of the mailbox holds now: its mail, and its appointments, contacts and
+    /// the like (issue #388), each as it is now (a change to one is one too).
     fn mail_now(&self) -> BTreeMap<String, Seen> {
         let mut now: BTreeMap<String, Seen> = BTreeMap::new();
         for it in &self.items {
             now.entry(it.folder.clone()).or_default().push((it.id.clone(), it.read, it.flagged));
+        }
+        for p in self.pim.iter().filter(|p| self.folders.iter().any(|f| f.id == p.folder && f.owner.is_empty())) {
+            now.entry(p.folder.clone()).or_default().push((format!("{}:{:?}", p.id, p.el), false, false));
         }
         for v in now.values_mut() {
             v.sort();
@@ -92,6 +110,15 @@ impl Data {
     /// Every subscription forgotten, as a server restarted does.
     pub fn drop_subscriptions(&mut self) {
         self.subscriptions.clear();
+    }
+
+    /// What changed so far is no news to the subscriptions: a change they never tell, so that
+    /// only a read of the folder finds it.
+    pub fn unnoticed(&mut self) {
+        let now = self.mail_now();
+        for s in &mut self.subscriptions {
+            s.seen.clone_from(&now);
+        }
     }
 }
 

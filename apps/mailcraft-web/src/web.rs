@@ -29,6 +29,8 @@ const MAX_FONT: usize = 40 << 20;
 
 pub fn start() {
     eframe::WebLogger::init(log::LevelFilter::Info).ok();
+    keep_mailcrafts_keys();
+    ask_before_leaving();
     wasm_bindgen_futures::spawn_local(async {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             log::error!("no document");
@@ -57,6 +59,8 @@ pub fn start() {
                 }
             }
         };
+        // The site's profile, and who signed in there (issue #457): before anything signs in.
+        let site = if sample { None } else { crate::site::read().await };
         let mut options = eframe::WebOptions::default();
         if flag("webgl")
             && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup
@@ -101,10 +105,17 @@ pub fn start() {
                     // The browser's randomness for its Message-IDs (Rust's own has none here); none
                     // given, the clock's alone, as before (never a panic).
                     let mut bits = [0u8; 8];
-                    if rand_core::RngCore::try_fill_bytes(&mut rand_core::OsRng, &mut bits).is_ok() {
+                    if getrandom::fill(&mut bits).is_ok() {
                         session.mix_random(u64::from_le_bytes(bits));
                     }
-                    let backend = WebBackend::new(store.clone(), cc.egui_ctx.clone());
+                    let mut backend = WebBackend::new(store.clone(), cc.egui_ctx.clone());
+                    let (org, sign_in) = match site {
+                        Some(s) => (Some((s.org, s.logo)), s.sign_in),
+                        None => (None, None),
+                    };
+                    if let Some((s, _)) = &sign_in {
+                        backend.sign_in_through_site(s.clone());
+                    }
                     let restore = Restoring::default();
                     let services = WebServices {
                         picked: Rc::default(),
@@ -119,6 +130,14 @@ pub fn start() {
                     }
                     if let Some(v) = cc.storage.and_then(|s| s.get_string(UI_KEY)).and_then(|j| serde_json::from_str(&j).ok()) {
                         app.restore_state(&v);
+                    }
+                    // The site's profile over the settings; its account, of who signed in there.
+                    if let Some((org, logo)) = org {
+                        let site = org.top.site.clone();
+                        app.set_organisation(org, logo);
+                        if let (Some(site), Some((_, who))) = (site, sign_in) {
+                            set_up_site_account(&mut app.session, &site, &who);
+                        }
                     }
                     // A message's own window (opened from a message's pop-out).
                     if let Some(key) = param("open") {
@@ -135,6 +154,67 @@ pub fn start() {
             }
         }
     });
+}
+
+/// The account of who signed in to the site (issue #457), added the first time: from then on it
+/// signs in through the site ([`WebBackend::sign_in_through_site`]).
+fn set_up_site_account(session: &mut Session, site: &mailcraft_engine::policy::SiteAccount, who: &crate::site::Who) {
+    let kept = session.accounts.iter().map(|a| &a.config);
+    match crate::site::preset(kept, site, who) {
+        crate::site::Preset::Kept(id) => log::info!("the site's account is {id}"),
+        crate::site::Preset::New(config) => match session.add_account(*config, None) {
+            Ok(id) => log::info!("the site's account was added as {id}"),
+            Err(e) => log::warn!("the site's account couldn't be added: {e}"),
+        },
+    }
+}
+
+/// The keys MailCraft runs commands with are its own in the page: the browser's action for them
+/// is held back before eframe hears of them (in the capture phase), which then hands them to the
+/// window as ever. Ctrl+R replied and the browser reloaded the page, losing what was open; eframe
+/// itself never holds back a reload (`mailcraft_ui_egui::browser_claims_key` says which keys).
+fn keep_mailcrafts_keys() {
+    use wasm_bindgen::closure::Closure;
+    let Some(window) = web_sys::window() else { return };
+    let claim = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|e: web_sys::KeyboardEvent| {
+        if mailcraft_ui_egui::browser_claims_key(&e.key(), e.ctrl_key(), e.alt_key(), e.shift_key(), e.meta_key()) {
+            e.prevent_default();
+        }
+    });
+    if let Err(e) = window.add_event_listener_with_callback_and_bool("keydown", claim.as_ref().unchecked_ref(), true) {
+        log::warn!("MailCraft's keys stay the browser's: {e:?}");
+    }
+    // Kept for the page's life, as eframe keeps its own listeners.
+    claim.forget();
+}
+
+thread_local! {
+    /// Whether a message to be encrypted is open that the server has no copy of
+    /// ([`mailcraft_engine::Session::unsealed_open`]), as the last frame found.
+    static UNSEALED_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The browser asks before the page goes (closed, reloaded, left) while a message to be
+/// encrypted is open that the server has no copy of: its draft couldn't be encrypted. The page
+/// keeps it with the rest of the cache (`unsent.json`, as it is, in IndexedDB, or in local
+/// storage without it), and it opens again; but what changed last is written at the end of a
+/// frame, and local storage refuses what it has no room for: the question is the last chance
+/// not to lose it (GHSA-8cfv-w723-3rmf).
+fn ask_before_leaving() {
+    use wasm_bindgen::closure::Closure;
+    let Some(window) = web_sys::window() else { return };
+    let ask = Closure::<dyn FnMut(web_sys::BeforeUnloadEvent)>::new(|e: web_sys::BeforeUnloadEvent| {
+        if UNSEALED_OPEN.with(std::cell::Cell::get) {
+            e.prevent_default();
+            // Browsers that don't take the above ask when a text is set; none shows it.
+            e.set_return_value("unsaved");
+        }
+    });
+    if let Err(e) = window.add_event_listener_with_callback("beforeunload", ask.as_ref().unchecked_ref()) {
+        log::warn!("the page won't ask before it goes: {e:?}");
+    }
+    // Kept for the page's life, as eframe keeps its own listeners.
+    ask.forget();
 }
 
 fn query() -> String {
@@ -242,6 +322,7 @@ impl WebShell {
 impl eframe::App for WebShell {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui);
+        UNSEALED_OPEN.with(|u| u.set(self.app.session.unsealed_open()));
         if self.brought_in(frame) {
             return;
         }
@@ -376,7 +457,7 @@ impl Services for WebServices {
     }
     fn random_bytes(&mut self) -> Option<[u8; 28]> {
         let mut bytes = [0u8; 28];
-        rand_core::RngCore::try_fill_bytes(&mut rand_core::OsRng, &mut bytes).ok().map(|()| bytes)
+        getrandom::fill(&mut bytes).ok().map(|()| bytes)
     }
     fn restore(&mut self, files: Vec<(String, Vec<u8>)>, state: serde_json::Value) -> Result<(), String> {
         if !self.keeps {
@@ -391,7 +472,9 @@ impl Services for WebServices {
         let dialog = match purpose {
             Picked::Backup => rfd::AsyncFileDialog::new().add_filter("MailCraft backup", &["mailcraft-backup"]),
             Picked::Rules | Picked::Categories => rfd::AsyncFileDialog::new().add_filter("MailCraft file", &["json"]),
-            Picked::Picture => rfd::AsyncFileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp"]),
+            Picked::Picture | Picked::ContactPicture => {
+                rfd::AsyncFileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp"])
+            }
             Picked::Certificate(_) => rfd::AsyncFileDialog::new().add_filter("Certificate with its key", &["p12", "pfx"]),
             Picked::Attach => rfd::AsyncFileDialog::new(),
         };
@@ -422,7 +505,7 @@ impl Services for WebServices {
         let (font, ctx) = (self.font.clone(), self.ctx.clone());
         wasm_bindgen_futures::spawn_local(async move {
             use mailcraft_jmap::Http as _;
-            let got = crate::fetch::Fetch.send(mailcraft_jmap::Request::get(CJK_FONT, MAX_FONT)).await;
+            let got = crate::fetch::Fetch::default().send(mailcraft_jmap::Request::get(CJK_FONT, MAX_FONT)).await;
             *font.borrow_mut() = match got {
                 // A font file starts with its version tag (OpenType's 'OTTO' or TrueType's 0x00010000);
                 // a page served in its place (a host's "not found" page) isn't one.

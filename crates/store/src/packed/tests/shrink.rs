@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::compact::{Kept, kept_compressed, old_store, read_back};
 use super::*;
 use crate::packed::health::{DEFLATE_NOW, PASSED, SAVED, STAYED_RAW, read_meta, write_meta};
-use crate::packed::shrink::{copy_path, is_copy};
+use crate::packed::shrink::{COPY_GROWN_PAGES, copy_path, grow_first, is_copy};
 
 /// A data store at `t` whose account `a1` keeps 40 messages of 64 KiB that don't compress, of
 /// which 30 are then deleted: room to give back.
@@ -324,7 +324,10 @@ fn a_copy_is_put_in_place_while_something_holds_the_file_a_moment() {
 /// A read from the window's thread ([`crate::no_waiting`]) of a file a compaction has to itself
 /// fails at once ("being compacted") rather than waiting; a write from it waits its turn, and
 /// another thread's read waits too. The compaction is held until the read has come back: one
-/// that waited for it would come back only once the hold gave up, a minute on.
+/// that waited for it would come back only once the hold gave up, a minute on. That the write
+/// waits is seen while the compaction still has the file, not by the clock: the compaction let
+/// go of the file before its thread could read the time, and a write that waited could read it
+/// first (it failed so on a busy CI machine).
 #[test]
 fn the_windows_thread_isnt_kept_waiting_by_a_compaction() {
     let t = temp("shrink-no-waiting");
@@ -334,18 +337,26 @@ fn the_windows_thread_isnt_kept_waiting_by_a_compaction() {
     let (go, held) = mpsc::channel::<()>();
     let let_go = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (hold, was_let_go) = (std::sync::Mutex::new((started, held)), let_go.clone());
+    // The write, made once the hold lets go, and whether it was made while the file was held.
+    let written = std::sync::Arc::new(AtomicBool::new(false));
+    let written_while_held = std::sync::Arc::new(AtomicBool::new(false));
+    let (was_written, said_written) = (written.clone(), written_while_held.clone());
     *crate::packed::lock(&p.compact_hook) = Some(Box::new(move || {
         let hold = hold.lock().unwrap();
         if hold.0.send(()).is_ok() && hold.1.recv_timeout(Duration::from_secs(60)).is_ok() {
             was_let_go.store(true, std::sync::atomic::Ordering::SeqCst);
+            // The write has a moment to go through: one that waits its turn never does, however
+            // the threads are run, as the file is still this compaction's.
+            let end = Instant::now() + Duration::from_millis(200);
+            while Instant::now() < end && !was_written.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            said_written.store(was_written.load(Ordering::SeqCst), Ordering::SeqCst);
         }
         Ok(())
     }));
     std::thread::scope(|scope| {
-        let compacting = scope.spawn(|| {
-            s.compact_data_file("a1").unwrap().unwrap();
-            Instant::now()
-        });
+        let compacting = scope.spawn(|| s.compact_data_file("a1").unwrap().unwrap());
         start.recv().unwrap();
         let window = scope.spawn(|| {
             crate::no_waiting();
@@ -353,18 +364,52 @@ fn the_windows_thread_isnt_kept_waiting_by_a_compaction() {
             let _ = go.send(());
             // A write waits its turn.
             s.write_body(&kept[1], b"Subject: w\r\n\r\nx").unwrap();
-            (e, Instant::now())
+            written.store(true, Ordering::SeqCst);
+            e
         });
-        let (e, wrote_at) = window.join().unwrap();
-        let done_at = compacting.join().unwrap();
+        let e = window.join().unwrap();
+        compacting.join().unwrap();
         assert!(let_go.load(std::sync::atomic::Ordering::SeqCst), "the read waited for the compaction");
         let e = e.unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock, "{e}");
         assert!(e.to_string().contains("being compacted"), "{e}");
-        assert!(wrote_at >= done_at, "the write waited for it");
+        assert!(!written_while_held.load(Ordering::SeqCst), "the write waited for it");
     });
     *crate::packed::lock(&p.compact_hook) = None;
     assert_eq!(s.read_body(&kept[1]).unwrap(), b"Subject: w\r\n\r\nx");
     assert!(crate::packed::lock(&p.open).taken.is_empty(), "given back");
     drop(s);
+}
+
+/// A copy is grown first to the pages Compact counts on, and stays there through its close (#259:
+/// redb 4.6 starts a database at 17 pages, and a copy grown from there by doubling alone, ending
+/// just past a doubling, had the end of its file trimmed as it closed and doubled at its next
+/// write, so it gave back what Compact hadn't said). Each size it then doubles to holds too: its
+/// last pages are filled as soon as it's written past its first few, so closing trims nothing.
+#[test]
+fn a_copy_is_grown_to_what_compact_counts_on() {
+    let t = temp("copy-grown");
+    std::fs::create_dir_all(&t).unwrap();
+    let path = t.join("copy.mailcraft");
+    let page = crate::packed::PAGE as u64;
+    let len = || std::fs::metadata(&path).unwrap().len();
+    let db = redb::Database::create(&path).unwrap();
+    grow_first(&db).unwrap();
+    assert_eq!(len(), COPY_GROWN_PAGES * page + page, "grown to what's counted on, and its header");
+    let pieces: redb::TableDefinition<u32, &[u8]> = redb::TableDefinition::new("pieces");
+    let mut sizes = vec![len()];
+    for i in 0..1_500u32 {
+        let mut tx = db.begin_write().unwrap();
+        tx.set_durability(redb::Durability::None).unwrap();
+        tx.open_table(pieces).unwrap().insert(i, noise(3_000, u64::from(i)).as_slice()).unwrap();
+        tx.commit().unwrap();
+        if sizes.last() != Some(&len()) {
+            sizes.push(len());
+        }
+    }
+    let grown: Vec<u64> = (0..sizes.len()).map(|n| (COPY_GROWN_PAGES << n) * page + page).collect();
+    assert_eq!(sizes, grown, "doubled each time from where it was grown to");
+    let written = len();
+    drop(db);
+    assert_eq!(len(), written, "closing it trimmed it");
 }

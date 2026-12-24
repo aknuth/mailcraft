@@ -12,7 +12,7 @@ use crate::dav::{Dav, Kind, Where, sync};
 /// look for anything there, out on the network: their calendars and contacts are given, or
 /// were looked for already (`dav_checked`), the contacts none.
 const AT: Where<'static> =
-    Where { email: USER, username: "", others: &[], imap_host: "imap.example", caldav: None, carddav: None, mails: true, look_again: false };
+    Where { email: USER, username: "", others: &[], imap_host: "127.0.0.1", caldav: None, carddav: None, mails: true, look_again: false };
 
 fn event(uid: &str, summary: &str, start: i64) -> CalEvent {
     CalEvent { uid: uid.into(), summary: summary.into(), start, end: start + 3600, ..Default::default() }
@@ -96,7 +96,7 @@ fn finds_reads_writes_and_deletes() {
     assert_eq!(second.pushed_events.len(), 2);
     let new = second.pushed_events.iter().find(|e| e.event.uid == "b@x").unwrap();
     let name = new.href.rsplit('/').next().unwrap_or_default().to_string();
-    assert!(name.starts_with("b-x~") && name.ends_with(".ics") && !new.etag.is_empty(), "{new:?}");
+    assert!(name == "b@x.ics" && !new.etag.is_empty(), "named for its uid: {new:?}");
     {
         let d = data.lock().unwrap();
         assert!(d.items.get(&format!("{CAL}a.ics")).is_some_and(|(_, ics)| ics.contains("Review (moved)")));
@@ -258,7 +258,9 @@ fn the_password_goes_only_to_the_accounts_own_server_while_looking() {
         ("caldav.OWN-domain.example", true),
         ("imap.provider.example", true),
         ("caldav.provider.example", true),
-        ("d1.dav.provider.example.", true),
+        // Deeper than beside it: a hosting company's customers' machines are so (found in the
+        // seventh review: `x.vps.ovh.net` beside `ssl0.ovh.net`'s parent).
+        ("d1.dav.provider.example.", false),
         ("provider.example", true),
         ("notown-domain.example", false),
         ("evil.example", false),
@@ -291,6 +293,10 @@ fn an_address_given_by_hand_finds_the_home() {
         assert_eq!(dav.home_given(Kind::Calendars, &given).unwrap(), cal_home, "{given}");
     }
     assert_eq!(dav.home_given(Kind::Contacts, &format!("{}{BOOK}", server.base)).unwrap(), book_home);
+    // Found through its principal: the host that answered there is said, a home on its site to be
+    // kept (found in the ninth review).
+    let host = server.base.trim_start_matches("http://").rsplit_once(':').map(|(h, _)| h.to_string()).unwrap();
+    assert_eq!(dav.home_given_at(Kind::Calendars, &server.base).unwrap(), (cal_home.clone(), Some(host)));
     let none = dav.home_given(Kind::Calendars, &format!("{}/nothing/here", server.base)).unwrap_err();
     assert!(none.to_string().contains("no calendars were found") && none.to_string().contains("HTTP 404"), "{none}");
     // Not to be read with these credentials (another user's, #147): what the server answered
@@ -504,6 +510,57 @@ fn a_meeting_stored_under_its_own_name_already_isnt_written_over() {
     assert!(d.items[&format!("{CAL}p2.ics")].1.contains("PARTSTAT=DECLINED"));
 }
 
+/// Issue #447 (mailbox.org): a meeting from a colleague on the same server is put in the
+/// guest's calendar by the server, under the name MailCraft gives it (its uid), and the
+/// calendar wasn't found holding it by its uid. The invitation answered here, stored new
+/// (`If-None-Match`), was refused (412) as "changed on the server meanwhile" at every sync,
+/// and the server never had the answer. What's under that name is read now, and stored over
+/// as a copy found by its uid is; an item there of another meeting is still said.
+#[test]
+fn a_meeting_under_its_name_not_found_by_uid_is_stored_over() {
+    let server = serve();
+    let dav = Dav::new(USER, PASSWORD);
+    let ann = Some(ical::Attendee { email: "ann@x".into(), ..Default::default() });
+    let meeting = |uid: &str, answer: &str| CalEvent {
+        organizer: ann.clone(),
+        attendees: vec![ical::Attendee { email: USER.into(), partstat: answer.into(), ..Default::default() }],
+        ..event(uid, "Test invite", 1_800_000_000)
+    };
+    {
+        let mut d = server.data.lock().unwrap();
+        d.no_uid_search = true;
+        d.put(&format!("{CAL}o1.ics"), &ical::write(&[meeting("o1", "NEEDS-ACTION")], None, 0));
+        d.put(&format!("{CAL}o2.ics"), &ical::write(&[meeting("o2", "TENTATIVE")], None, 0));
+        d.put(&format!("{CAL}o3.ics"), &ical::write(&[meeting("other", "NEEDS-ACTION")], None, 0));
+    }
+    let mut pim = Pim {
+        caldav_home: Some(format!("{}/dav/cal/", server.base)),
+        carddav_home: Some(String::new()),
+        dav_checked: Some(100),
+        ..Default::default()
+    };
+    pim.ensure_defaults();
+    let cal = format!("{}{CAL}", server.base);
+    let new = |e: CalEvent| StoredEvent { calendar: cal.clone(), event: e, dirty: true, ..Default::default() };
+    // o1: accepted here. o2: taken in from the mail, answered elsewhere since. o3: a name
+    // another meeting has.
+    pim.events.push(new(meeting("o1", "ACCEPTED")));
+    pim.events.push(new(meeting("o2", "NEEDS-ACTION")));
+    pim.events.push(new(meeting("o3", "ACCEPTED")));
+    let out = sync(&dav, &AT, &pim, 200, Zone::UTC).unwrap();
+    assert_eq!(
+        out.pushed_events.iter().map(|e| (e.event.uid.as_str(), e.href.as_str())).collect::<Vec<_>>(),
+        [("o1", format!("{cal}o1.ics").as_str())]
+    );
+    assert_eq!(out.refused, ["o2"], "the server's has all this one has");
+    assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
+    assert!(out.errors[0].contains("Test invite"), "{:?}", out.errors);
+    let d = server.data.lock().unwrap();
+    assert!(d.items[&format!("{CAL}o1.ics")].1.contains("PARTSTAT=ACCEPTED"), "the server has the answer");
+    assert!(d.items[&format!("{CAL}o2.ics")].1.contains("PARTSTAT=TENTATIVE"), "the answer given elsewhere stays");
+    assert_eq!(uid_of(&d.items[&format!("{CAL}o3.ics")].1).as_deref(), Some("other"), "another meeting isn't written over");
+}
+
 /// SOGo writes a guest's answer into the organizer's copy (and the other guests'), without a
 /// new SEQUENCE. A change made here meanwhile (the meeting's notes, a version on) was refused
 /// with 412 and the server's copy kept: on a real Mailcow, the agenda ann wrote right after
@@ -560,4 +617,71 @@ fn a_change_crossing_a_guests_answer_keeps_both() {
     let out = sync(&dav, &AT, &solo, 400, Zone::UTC).unwrap();
     assert_eq!((out.errors.len(), out.refused.as_slice()), (1, ["solo".to_string()].as_slice()), "{:?}", out.errors);
     assert!(server.data.lock().unwrap().items[&format!("{CAL}solo.ics")].1.contains("Dentist (moved)"));
+}
+
+/// Google OAuth account: CalDAV sync with a Bearer token.
+#[test]
+fn google_oauth_bearer_auth() {
+    let server = serve();
+    let token = "test-access-token-12345";
+    server.data.lock().unwrap().bearer = Some(token.into());
+    server.data.lock().unwrap().put(&format!("{CAL}g.ics"), &ical::write(&[event("g", "Meeting", 1_800_000_000)], None, 0));
+
+    let dav = Dav::bearer(token, &["127.0.0.1"]);
+    // Discover the home with Bearer auth.
+    let home = dav.home_from(Kind::Calendars, &format!("{}/.well-known/caldav", server.base)).unwrap().unwrap();
+
+    // Both at the fake's address, given as the worker gives Google's: nothing is looked for out
+    // on the network.
+    let contacts = format!("{}/dav/", server.base);
+    let at_google = Where {
+        email: "user@gmail.com",
+        username: "",
+        others: &[],
+        imap_host: "imap.gmail.com",
+        caldav: Some(&contacts),
+        carddav: Some(&contacts),
+        mails: true,
+        look_again: false,
+    };
+
+    // First sync: discover and read.
+    let mut pim = Pim { caldav_home: Some(home), ..Default::default() };
+    pim.ensure_defaults();
+    let first = sync(&dav, &at_google, &pim, 100, Zone::UTC).unwrap();
+    assert!(first.errors.is_empty(), "{:?}", first.errors);
+
+    // Events synced with Bearer auth.
+    let cal_id = format!("{}{CAL}", server.base);
+    assert_eq!(first.calendars.as_ref().map(|c| (c.len(), c[0].name.as_str(), c[0].id.as_str())), Some((1, "Work", cal_id.as_str())));
+    assert_eq!(first.events.iter().map(|e| e.event.summary.as_str()).collect::<Vec<_>>(), ["Meeting"]);
+
+    // Wrong token refused.
+    let dav_wrong = Dav::bearer("wrong-token", &["127.0.0.1"]);
+    assert!(matches!(dav_wrong.home_from(Kind::Calendars, &format!("{}/.well-known/caldav", server.base)), Err(crate::NetError::Auth(_))));
+}
+
+/// Issue #337: calendars were drawn in colours given in turn, whatever the server said: the
+/// `calendar-color` asked for was never read. Each calendar now has the server's own (Apple's
+/// `#RRGGBBAA` as `#RRGGBB`'s), read again at each sync; one the server gives none has none.
+#[test]
+fn each_calendar_has_the_colour_the_server_gives_it() {
+    let server = serve();
+    let dav = Dav::new(USER, PASSWORD);
+    {
+        let mut d = server.data.lock().unwrap();
+        d.home = true;
+        d.colors.insert(CAL.into(), "#FF2968FF".into());
+    }
+    let colours = |pim: &Pim| pim.calendars.iter().filter(|c| c.id != LOCAL).map(|c| (c.name.clone(), c.server_color)).collect::<Vec<_>>();
+    let mut pim = read(&server, &dav);
+    assert_eq!(colours(&pim), [("Work".to_string(), Some([0xFF, 0x29, 0x68])), ("Home".to_string(), None)]);
+    // Changed there (another program, its web page): changed here at the next sync.
+    {
+        let mut d = server.data.lock().unwrap();
+        d.colors.insert(CAL.into(), "not a colour".into());
+        d.colors.insert(HOME.into(), "#0082c9".into());
+    }
+    pim.calendars = sync(&dav, &AT, &pim, 200, Zone::UTC).unwrap().calendars.unwrap();
+    assert_eq!(colours(&pim), [("Work".to_string(), None), ("Home".to_string(), Some([0x00, 0x82, 0xC9]))]);
 }

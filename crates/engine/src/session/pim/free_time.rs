@@ -7,7 +7,7 @@
 use mailcraft_model::ical::ShowAs;
 use mailcraft_model::pim::work_hours::{merged, outside, overlap};
 
-use super::free_busy::Covered;
+use super::free_busy::{Covered, GuestTimes};
 use super::*;
 
 /// Times start on the half hour (local), as a meeting's do.
@@ -49,13 +49,18 @@ impl Session {
     /// free for `minutes` (the length kept when none is given): after the time found last, else
     /// from the days shown on, not before now. The calendar goes to it; nothing found says so.
     pub fn find_free_time(&mut self, minutes: Option<u64>, back: bool) -> CmdResult {
+        let mut length = self.prefs.free_time_minutes;
         if let Some(m) = minutes {
             if !(15..=1440).contains(&m) {
                 return Err(CmdError::Params(format!("`minutes` is 15 to 1440, not {m}")));
             }
-            self.prefs.free_time_minutes = u16::try_from(m).unwrap_or(30);
+            length = u16::try_from(m).unwrap_or(30);
+            // The length to look for from now on is the user's to set, not an AI agent's.
+            if !self.for_agent.get() {
+                self.prefs.free_time_minutes = length;
+            }
         }
-        let length = i64::from(self.prefs.free_time_minutes.clamp(15, 1440)) * 60;
+        let length = i64::from(length.clamp(15, 1440)) * 60;
         let cals = self.shown_calendars();
         if cals.is_empty() {
             return Err(CmdError::Failed("Tick a calendar to show it here".into()));
@@ -117,7 +122,7 @@ impl Session {
 
     /// The first start (or the last, `back`) of a time `length` long in `window` when the
     /// calendars' owners all work and none of them is taken: after `anchor` (or before it).
-    fn free_in(&self, cals: &[(String, String, String, u8)], (lo, hi): (i64, i64), length: i64, anchor: i64, back: bool) -> Option<i64> {
+    fn free_in(&self, cals: &[(String, String, String, CalColor)], (lo, hi): (i64, i64), length: i64, anchor: i64, back: bool) -> Option<i64> {
         let work = cals.iter().map(|(account, id, ..)| self.calendar_work_spans(account, id, lo, hi)).reduce(|a, b| overlap(&a, &b))?;
         let taken: Vec<(i64, i64)> = self
             .agenda(lo, hi)
@@ -139,5 +144,52 @@ impl Session {
                 (start + length <= b).then_some(start)
             })
         }
+    }
+
+    /// The first time at or after `from`, `length` long, when the user and `guests` all work
+    /// and are free (issue #277: Next free time in a meeting's form): the user's events but
+    /// `except` (the meeting being moved), and the guests' times through `account` as far as
+    /// they reach. A guest whose times can't be had counts as free; one whose times haven't
+    /// come yet stops it ([`NOT_COME`]). `None`: no such time within six weeks, or as far as
+    /// the guests' times reach.
+    pub fn next_free_with(
+        &self,
+        account: &str,
+        guests: &[String],
+        from: i64,
+        length: i64,
+        except: Option<&str>,
+    ) -> Result<Option<i64>, &'static str> {
+        let lo = self.on_the_half_hour(from.max(self.clock.now), true);
+        let mut hi = lo.saturating_add(LOOK);
+        let mut work = self.work_spans(lo, hi);
+        let mut taken: Vec<(i64, i64)> = self
+            .agenda(lo, hi)
+            .into_iter()
+            .filter(|it| !it.busy_only && it.show_as != ShowAs::Free && it.status != "CANCELLED" && Some(it.uid.as_str()) != except)
+            .map(|it| (it.start, it.end.max(it.start + 1)))
+            .collect();
+        let mine = self.my_addresses();
+        for g in guests.iter().map(|g| g.trim().to_ascii_lowercase()).filter(|g| !mine.contains(g)) {
+            match self.guest_times(account, &g) {
+                GuestTimes::Asking => return Err(NOT_COME),
+                GuestTimes::Unknown(_) => {}
+                GuestTimes::Known { to, busy, work: hours, .. } => {
+                    hi = hi.min(to);
+                    if let Some(h) = hours {
+                        work = overlap(&work, &h.spans(lo, hi));
+                    }
+                    taken.extend(busy.iter().filter(|b| b.show_as != ShowAs::Free).map(|b| (b.start, b.end.max(b.start + 1))));
+                }
+            }
+        }
+        if length <= 0 || lo >= hi {
+            return Ok(None);
+        }
+        let taken = merged(taken);
+        Ok(work.iter().flat_map(|(a, b)| outside(&taken, *a, (*b).min(hi))).find_map(|(a, b)| {
+            let start = self.on_the_half_hour(a.max(lo), true);
+            (start + length <= b).then_some(start)
+        }))
     }
 }

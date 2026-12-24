@@ -163,7 +163,11 @@ pub(crate) fn keep_draft(
     }
     // Its source written first, then the list; the sources of those it replaces go after that.
     let list = stored::load(store, account)?;
-    let kept = stored::add(store, account, &list, folder, replaces.clone(), &raw, source)?;
+    // A newer version of a draft kept here that replaces no copy (saved again before Drafts was
+    // listed, the same draft by its Message-ID) replaces the copy that one was to (found with
+    // #327: saved twice offline, the copy on the server before stayed beside the new one).
+    let inherited = replaces.clone().or_else(|| list.iter().filter(|k| draft.same(&k.draft())).find_map(|k| k.replaces.clone()));
+    let kept = stored::add(store, account, &list, folder, inherited.clone(), &raw, source)?;
     let (gone, mut list): (Vec<Kept>, Vec<Kept>) = list.into_iter().partition(|k| draft.same(&k.draft()));
     let new = kept.id;
     list.push(kept);
@@ -173,7 +177,7 @@ pub(crate) fn keep_draft(
     }
     stored::remove_sources(store, account, &gone);
     if newest && let Ok(mut o) = order.lock() {
-        o.kept_newest(account, id, replaces);
+        o.kept_newest(account, id, inherited);
     }
     Ok(())
 }
@@ -267,7 +271,7 @@ impl Pool {
         }
         // Said where it went, after the saves' ends ("Saved in Drafts" alone would be wrong).
         if kept_here {
-            self.sink.emit(Event::Notice { account: account.to_string(), message: KEPT_HERE.into() });
+            self.sink.emit(Event::DraftNotice { account: account.to_string(), message: KEPT_HERE.into() });
         }
     }
 
@@ -363,7 +367,7 @@ impl Worker {
             self.sink.emit(Event::DraftSaved { account: self.id(), message_id, error });
             if kept {
                 self.kept.waiting.insert(hash);
-                self.notice(KEPT_HERE);
+                self.draft_notice(KEPT_HERE);
             }
             return;
         }
@@ -420,7 +424,7 @@ impl Worker {
                 self.sink.emit(Event::DraftSaved { account: self.id(), message_id, error });
                 // Said after the save's end, so it's the last word on it.
                 if kept {
-                    self.notice(format!(
+                    self.draft_notice(format!(
                         "the draft couldn't be saved to the server ({e}); it's kept on this computer and saved there when the account connects"
                     ));
                 }
@@ -444,6 +448,12 @@ impl Worker {
         }
     }
 
+    /// Where a draft whose save it just said done went, kept on this computer: said after the
+    /// save's end, as its own event (the session says it, unless it saved that draft on its own).
+    fn draft_notice(&self, message: impl Into<String>) {
+        self.sink.emit(Event::DraftNotice { account: self.id(), message: message.into() });
+    }
+
     /// A save the pool said done as it stopped this worker, keeping it on this computer: its own.
     fn left_to_pool(&self) {
         log::info!("{}: a draft the pool kept as it stopped this connection is left to it", self.acc.id);
@@ -462,7 +472,7 @@ impl Worker {
         self.sink.emit(Event::DraftSaved { account: self.id(), message_id: message_id.clone(), error });
         if kept {
             self.kept.aside.push(&self.acc.id, hash, &message_id);
-            self.notice(KEPT_MEANWHILE);
+            self.draft_notice(KEPT_MEANWHILE);
         }
     }
 
@@ -492,8 +502,22 @@ impl Worker {
                 .ok_or_else(|| NetError::Closed("the account was removed".into()))??;
             return Ok((folder.to_string(), false));
         }
+        // An API server's earlier copies of the same draft (#462): filed by a save the session
+        // didn't know of yet (Drafts not listed after it), so the next save replaced nothing, and
+        // a copy stayed in Drafts after the message was sent. Looked for where IMAP's are, below.
+        let api = matches!(self.conn, Some(Conn::Jmap(_) | Conn::Graph(_) | Conn::Ews(_)));
+        let found = if api { self.drafts_there(folder) } else { None };
+        let folder = found.as_deref().unwrap_or(folder);
+        let earlier = if api && (again || replaces.is_none()) { self.listed_copies(folder, message_id, replaces.as_ref()) } else { Vec::new() };
         if let Some(r) = self.conn.as_mut().and_then(|c| c.file_api_draft(&self.jstate, folder, raw, replaces.as_ref())) {
             r?;
+            // Only the replaced copy's failure is the filing's, as on IMAP ([`Self::remove_copies`]).
+            if !earlier.is_empty()
+                && let Some(c) = self.conn.as_mut()
+                && let Err(e) = c.apply_remote(&self.jstate, &Op::Expunge { keys: earlier }, None)
+            {
+                log::info!("{}: an earlier copy of a draft stays: {e}", self.acc.id);
+            }
             return Ok((folder.to_string(), false));
         }
         // A server without Drafts gets one, as it gets Sent Items: once its folders are known
@@ -529,6 +553,37 @@ impl Worker {
         let (filed, made) = self.file_in(&filed, FolderRole::Drafts, "\\Draft \\Seen", &copy)?;
         self.remove_copies(&own, replaces, trash.as_deref())?;
         Ok((filed, made))
+    }
+
+    /// Where the API server has Drafts, when it has no `folder`: its folders not listed yet, or
+    /// Drafts under another name there (an account moved to Microsoft Graph files the drafts it
+    /// kept over IMAP before its first sync). `None`: `folder` it is.
+    fn drafts_there(&mut self, folder: &str) -> Option<String> {
+        let there = |w: &Self| w.folders.iter().find(|f| f.role == FolderRole::Drafts && w.jstate.mailbox(&f.path).is_ok()).map(|f| f.path.clone());
+        if self.jstate.mailbox(folder).is_ok() {
+            return None;
+        }
+        there(self).or_else(|| {
+            self.relist_as(self.main.is_some());
+            there(self)
+        })
+    }
+
+    /// The copies of a draft (its Message-ID) in `folder` on an API server, as this computer last
+    /// listed it (each filing lists it again), but the copy the filing replaces (`but`): its own,
+    /// as the session finds the copy it sends from Drafts by its Message-ID. Sixteen at most.
+    fn listed_copies(&self, folder: &str, message_id: &str, but: Option<&MessageKey>) -> Vec<MessageKey> {
+        if message_id.is_empty() {
+            return Vec::new();
+        }
+        let Ok(listed) = self.store.load_folder(&self.acc.id, folder) else { return Vec::new() };
+        listed
+            .messages
+            .iter()
+            .filter(|m| mailcraft_model::thread::norm_id(&m.message_id) == message_id && Some(&m.key) != but)
+            .map(|m| m.key.clone())
+            .take(16)
+            .collect()
     }
 
     /// A draft filed on the server (`source`: what it is; `filed`: where, and whether that folder
@@ -578,6 +633,7 @@ impl Worker {
     /// when the account connects, and said done, so the message held for it goes; one that can't
     /// be kept is said so, and the message comes back (#53). Those the pool kept as it stopped
     /// this worker are left to it, and those read from the kept drafts' file stay there.
+    /// A message still to be sent waits in the Outbox.
     pub(crate) fn keep_unsaved_drafts(&mut self, rx: &Receiver<Job>) {
         self.drain(rx);
         let mut kept_here = false;
@@ -587,6 +643,12 @@ impl Worker {
             if let Job::FileCopies { account, folder, mail, moved } = job {
                 let failed = mail.into_iter().map(|(k, _)| (k, "the account's connection stopped first".to_string())).collect();
                 self.sink.emit(Event::CopiesFiled { account, folder, done: Vec::new(), failed, moved });
+                continue;
+            }
+            // Handed over by the second connection as this one stopped (found in the thirty-second
+            // review: unanswered, a message closed while it was being sent was lost).
+            if let Job::Send { id, raw, from, recipients, sent_folder, .. } = job {
+                self.keep_unsent(id, &raw, &from, &recipients, sent_folder, &NetError::Refused("the account's connection stopped first".into()));
                 continue;
             }
             let Job::SaveDraft { raw, folder, replaces, .. } = job else { continue };
@@ -603,7 +665,7 @@ impl Worker {
             self.sink.emit(Event::DraftSaved { account: self.id(), message_id, error });
         }
         if kept_here {
-            self.notice(KEPT_HERE);
+            self.draft_notice(KEPT_HERE);
         }
     }
 
@@ -635,6 +697,13 @@ impl Worker {
             return true;
         }
         !saves.said_by_pool.contains(&hash)
+    }
+
+    /// Whether what waits for the account (its Outbox, its changes) is another connection's now:
+    /// this one stopped, or its account removed, or moved under the same id (found in the
+    /// thirty-third review: a message Microsoft Graph was sending was sent again over SMTP).
+    pub(crate) fn let_go_of(&self) -> bool {
+        self.stopped() || self.removed()
     }
 
     /// Whether the pool has stopped this worker ([`Stopped`]).

@@ -83,6 +83,39 @@ fn senders_passing_for_someone_else_are_pointed_out() {
     assert!(s.windows.iter().any(|w| w.key == k && w.warning.is_some()));
 }
 
+/// A message never sent isn't one written: a draft's recipients, in Drafts or moved elsewhere,
+/// aren't people the user writes to (found in review, GHSA-j6hp-9m89-5m2c: a draft to a
+/// lookalike of the print shop's domain, saved, made it a domain written to, and mail to and
+/// from it was neither held nor warned of).
+#[test]
+fn a_draft_to_a_lookalike_quiets_no_check() {
+    use mailcraft_model::lookalike::SenderWarning;
+    let mut s = sample_session("lookalike-draft");
+    s.run("mail.new", &json!({})).unwrap();
+    s.run("compose.update", &json!({"to": "ceo@printsh0p.example", "subject": "Proof"})).unwrap();
+    s.run("compose.close", &json!({"save": true})).unwrap();
+    let drafts = s.folder_state("sample", "Drafts").messages.clone();
+    let draft = drafts.iter().find(|m| m.to.iter().any(|a| a.email == "ceo@printsh0p.example")).map(|m| m.key.clone()).unwrap();
+    // Moved out of Drafts, it's a draft all the same.
+    s.run("folder.open", &json!({"account": "sample", "folder": "Drafts"})).unwrap();
+    s.run("mail.move", &json!({"keys": [draft.to_id()], "folder": "Projects"})).unwrap();
+    let has = |s: &mut Session, f: &str| s.folder_state("sample", f).messages.iter().any(|m| m.to.iter().any(|a| a.email == "ceo@printsh0p.example"));
+    assert!(!has(&mut s, "Drafts") && has(&mut s, "Projects"), "moved");
+    // Nor one in Drafts with no draft flag (as a server may keep it).
+    let raw = "From: Riley <riley@studio.example>\r\nTo: cfo@printsh0p.example\r\nSubject: Wire\r\nMessage-ID: <unsent@studio.example>\r\n\r\nHi";
+    s.file_locally("sample", "Drafts", raw.as_bytes(), true).unwrap();
+    assert!(s.folder_state("sample", "Drafts").messages.iter().any(|m| !m.flags.draft && m.to.iter().any(|a| a.email == "cfo@printsh0p.example")));
+    // The people written to counted again, as they are once what was counted is old.
+    s.clock.now += 3600;
+    let warning = |s: &Session| s.reading.as_ref().and_then(|r| r.warning.clone());
+    deliver(&mut s, 1, ("Print Shop", "orders@printsh0p.example"), "Your invoice", None);
+    assert_eq!(warning(&s), Some(SenderWarning::Lookalike { domain: "printsh0p.example".into(), like: "printshop.example".into() }));
+    s.run("mail.new", &json!({})).unwrap();
+    s.run("compose.update", &json!({"to": "ceo@printsh0p.example", "subject": "Proof approved"})).unwrap();
+    let held = s.run("compose.send", &json!({})).unwrap();
+    assert_eq!(held["check"][0]["kind"], "lookalike", "{held}");
+}
+
 #[test]
 fn sending_holds_for_a_lookalike_address_or_many_strangers() {
     let mut s = sample_session("send-checks");
@@ -113,6 +146,68 @@ fn sending_holds_for_a_lookalike_address_or_many_strangers() {
     s.run("mail.new", &json!({})).unwrap();
     let team: Vec<String> = (1..=12).map(|i| format!("p{i}@studio.example")).collect();
     s.run("compose.update", &json!({"to": format!("{}; orders@printshop.example", team.join("; ")), "subject": "Wrap"})).unwrap();
+    assert!(send(&mut s, json!({})).get("check").is_none());
+}
+
+/// Issue #406: a message that says something is attached, with nothing attached, is held to look
+/// at; with a file it goes, and so does one whose quote or signature alone says it, or with the
+/// reminder turned off.
+#[test]
+fn sending_holds_a_message_that_says_a_file_is_attached_without_one() {
+    let mut s = sample_session("send-check-attachment");
+    let send = |s: &mut Session, p: Value| s.run("compose.send", &p).unwrap();
+    let write = |s: &mut Session, body: &str| {
+        s.run("mail.new", &json!({})).unwrap();
+        s.run("compose.update", &json!({"to": "orders@printshop.example", "subject": "Proof", "body": body})).unwrap();
+    };
+    write(&mut s, "Hi,\n\nThe proof is attached.\n\nRiley");
+    assert_eq!(send(&mut s, json!({}))["check"], json!([{"kind": "noAttachment", "word": "attached"}]));
+    assert!(s.compose.as_ref().is_some_and(|c| !c.sending), "nothing went");
+    // With the file attached, it goes.
+    s.run("compose.attach", &json!({"name": "proof.pdf", "data": b"%PDF-1.4".to_vec()})).unwrap();
+    assert!(send(&mut s, json!({})).get("check").is_none());
+    assert!(s.compose.is_none());
+
+    // Said only in the original a reply quotes, or in the signature: nothing held.
+    write(&mut s, "Looks good.\n\nOn Mon, Ana wrote:\n> See the attached proof");
+    assert!(send(&mut s, json!({})).get("check").is_none());
+    write(&mut s, "Looks good.\n\n-- \nRiley\nThis message and its attachments are confidential");
+    assert!(send(&mut s, json!({})).get("check").is_none());
+    // A reply's quote under the line drawn over it, though it reads as text of its own.
+    write(&mut s, "Looks good.\nFrom: Ana\nSee the attached proof");
+    let c = s.compose.as_mut().unwrap();
+    c.styles.fit(&c.body);
+    c.styles.paras[1].rule = true;
+    assert!(send(&mut s, json!({})).get("check").is_none(), "the quote's words aren't the writer's");
+    // A signature put in without its `-- ` line, as it was or with a word of it changed since.
+    let signed = |s: &mut Session, sig: &str| {
+        let c = s.compose.as_mut().unwrap();
+        c.signature = "Riley Moreno\nAttachments are for the people named only.".into();
+        c.set_text(format!("Looks good.\n\n{sig}"));
+    };
+    write(&mut s, "");
+    signed(&mut s, "Riley Moreno\nAttachments are for the people named only.");
+    assert!(send(&mut s, json!({})).get("check").is_none(), "the signature's words aren't the writer's");
+    write(&mut s, "");
+    signed(&mut s, "Riley Moreno\nAttachments are for those named only.");
+    assert!(send(&mut s, json!({})).get("check").is_none(), "nor once a word of it changed");
+    // A line that only starts as the signature does is the writer's.
+    write(&mut s, "");
+    signed(&mut s, "Riley Moreno will send the attached proof.");
+    assert_eq!(send(&mut s, json!({}))["check"], json!([{"kind": "noAttachment", "word": "attached"}]));
+    // A picture in the writer's text goes as a file does; the signature's doesn't.
+    write(&mut s, "The proof is attached.\n");
+    s.run("compose.insertPicture", &json!({"name": "proof.png", "data": crate::sample::sample_png()})).unwrap();
+    assert!(send(&mut s, json!({})).get("check").is_none(), "its picture is what's attached");
+    write(&mut s, "The proof is attached.\n\nRiley Moreno\n");
+    s.run("compose.insertPicture", &json!({"name": "logo.png", "data": crate::sample::sample_png()})).unwrap();
+    let c = s.compose.as_mut().unwrap();
+    c.signature = format!("Riley Moreno\n{}", mailcraft_mime::rich::PICTURE);
+    assert_eq!(send(&mut s, json!({}))["check"], json!([{"kind": "noAttachment", "word": "attached"}]), "a logo in the signature isn't");
+
+    // Turned off, nothing is held.
+    s.run("options.attachmentReminder", &json!({"on": false})).unwrap();
+    write(&mut s, "The proof is attached.");
     assert!(send(&mut s, json!({})).get("check").is_none());
 }
 

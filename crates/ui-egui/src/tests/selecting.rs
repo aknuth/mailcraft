@@ -146,6 +146,63 @@ fn the_menu_of_several_has_no_reply() {
     }
 }
 
+/// A message's menu starts with a row of icons for what's done most (issue #439, as
+/// Thunderbird's): Reply, Reply all, Forward, Archive and Delete, each named, and not again in
+/// the list under them; one clicked does it.
+#[test]
+fn the_menu_starts_with_a_row_of_icons() {
+    let (mut a, _) = app("menu-icons");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for _ in 0..3 {
+        frame(&ctx, &mut a, vec![]);
+    }
+    let rows = list_rows(&ctx, &mut a);
+    click_at(&ctx, &mut a, rows[1].1.center(), egui::PointerButton::Secondary, Modifiers::NONE);
+    // A menu just opened is measured in a frame, placed in the next.
+    let size = egui::vec2(1280.0, 800.0);
+    frame(&ctx, &mut a, vec![]);
+    let nodes = named(&ctx, &mut a, size);
+    let Some(open) = nodes.iter().find(|n| n.label.as_deref() == Some("Open in new window")).and_then(|n| n.rect) else {
+        panic!("the menu is open: {nodes:?}")
+    };
+    // The icons (a menu's control's height, a little wider): in one row over the menu's first
+    // item, in this order, each a button that can be pressed.
+    let mut icons: Vec<(String, egui::Rect)> = nodes
+        .iter()
+        .filter_map(|n| Some((n.label.clone()?, n.rect?, n.disabled)))
+        .filter(|(_, r, _)| {
+            r.size() == egui::vec2(crate::sizes::CONTROL_H, crate::sizes::PANE_CONTROL_H)
+                && r.bottom() <= open.top() + 1.0
+                && r.left() >= open.left() - 1.0
+                && r.right() <= open.right() + 1.0
+        })
+        .map(|(l, r, disabled)| {
+            assert!(!disabled, "{l} can be pressed");
+            (l, r)
+        })
+        .collect();
+    icons.sort_by(|x, y| x.1.left().total_cmp(&y.1.left()));
+    let names: Vec<&str> = icons.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(names, ["Reply", "Reply all", "Forward", "Archive", "Delete"]);
+    assert!(icons.windows(2).all(|w| (w[0].1.center().y - w[1].1.center().y).abs() < 1.0 && w[0].1.right() <= w[1].1.left()), "{icons:?}");
+    // Not again under them.
+    let under: Vec<&str> = nodes
+        .iter()
+        .filter(|n| n.rect.is_some_and(|r| r.top() >= open.top() - 1.0 && r.left() >= open.left() - 1.0 && r.right() <= open.right() + 1.0))
+        .filter_map(|n| n.label.as_deref())
+        .collect();
+    for name in names {
+        assert!(!under.contains(&name), "{name} once: {under:?}");
+    }
+    // Delete, clicked: the message right-clicked goes to Deleted Items.
+    let gone = a.session.selection.clone();
+    assert_eq!(gone.len(), 1);
+    click(&ctx, &mut a, icons[4].1.center());
+    frame(&ctx, &mut a, vec![]);
+    assert!(gone.iter().all(|k| a.session.row_index_of(k).is_none()), "deleted");
+}
+
 /// Down held: the presses queued in one frame (faster than frames were drawn) are one step of
 /// as many rows, so one message is read and marked read; those passed over stay unread, as in
 /// Outlook's list. More presses than rows stop at the last. J is Down too; Shift+Down after
@@ -356,8 +413,378 @@ fn a_heading_clicked_folds_its_mail_away() {
     assert_eq!(list_rows(&ctx, &mut a).len(), 0, "every message folded away");
     assert!(a.session.rows().iter().all(|r| !matches!(r, Row::Message { .. })));
     // The list's arrangement menu shows them all again.
-    click_named(&ctx, &mut a, "By Date ⏷");
+    click_named(&ctx, &mut a, "By Date");
     click_named(&ctx, &mut a, "Expand all groups");
     frame(&ctx, &mut a, vec![]);
     assert_eq!(a.session.rows().len(), rows);
+}
+
+/// Issue #216: a row's own buttons (Mark read, Flag, Delete) act on that message alone; what's
+/// selected and open stays as it was (the row was selected first, and the user's selection lost).
+#[test]
+fn a_rows_buttons_leave_the_selection_alone() {
+    let (mut a, _) = app("row-buttons");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    let (selected, open) = (a.session.selection.clone(), a.session.reading.as_ref().map(|r| r.key.clone()));
+    assert!(open.is_some());
+    let target = a.session.row_keys()[2].clone();
+    let press = |a: &mut MailApp, label: &str| {
+        let third = list_rows(&ctx, a)[2].1;
+        frame(&ctx, a, vec![Event::PointerMoved(third.center())]);
+        let nodes = named(&ctx, a, egui::vec2(1280.0, 800.0));
+        let at = nodes.iter().filter(|n| n.label.as_deref() == Some(label)).filter_map(Named::centre).find(|c| third.contains(*c));
+        click(&ctx, a, at.unwrap_or_else(|| panic!("no {label} on the third row")));
+        frame(&ctx, a, vec![]);
+    };
+    let seen = a.session.summary(&target).unwrap().flags.seen;
+    press(&mut a, if seen { "Mark unread" } else { "Mark read" });
+    assert_eq!(a.session.summary(&target).unwrap().flags.seen, !seen, "that message marked");
+    assert_eq!(a.session.selection, selected, "the selection stays");
+    let flagged = a.session.summary(&target).unwrap().flags.flagged;
+    press(&mut a, if flagged { "Unflag" } else { "Flag" });
+    assert_eq!(a.session.summary(&target).unwrap().flags.flagged, !flagged, "that message flagged");
+    assert_eq!(a.session.selection, selected);
+    press(&mut a, "Delete");
+    assert!(a.session.summary(&target).is_none(), "that message deleted");
+    assert_eq!(a.session.selection, selected, "the selection stays");
+    assert_eq!(a.session.reading.as_ref().map(|r| r.key.clone()), open, "so does the message open");
+}
+
+/// Mail by conversation, a conversation's older message open (picked in the reading pane's
+/// conversation, or opened from elsewhere): its conversation's row is the selected one. No row
+/// was, the conversation's row standing for its newest message.
+#[test]
+fn a_conversations_row_is_selected_while_one_of_its_messages_is_open() {
+    let (mut a, _) = app("conversation-row-selected");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    a.run("view.conversations", json!({}));
+    let thread = a.session.threads.iter().find(|t| t.messages.len() > 1).expect("the sample has a conversation").clone();
+    let mut keys: Vec<_> = thread.messages.iter().filter_map(|&i| a.session.list.get(i)).map(|m| (m.when(), m.key.clone())).collect();
+    keys.sort();
+    let oldest = keys.first().map(|(_, k)| k.clone()).unwrap();
+    a.run("list.open", json!({"key": oldest.to_id()}));
+    for _ in 0..3 {
+        let _ = named(&ctx, &mut a, egui::vec2(1280.0, 800.0));
+    }
+    let rows: Vec<Named> =
+        named(&ctx, &mut a, egui::vec2(1280.0, 800.0)).into_iter().filter(|n| n.role == Role::ListItem && n.rect.is_some()).collect();
+    let selected: Vec<_> = rows.iter().filter(|n| n.selected).filter_map(Named::name).collect();
+    let all: Vec<_> = rows.iter().map(|n| (n.name().unwrap_or("").chars().take(30).collect::<String>(), n.selected)).collect();
+    assert_eq!(selected.len(), 1, "one row selected, the conversation's: {selected:?} {all:?}");
+}
+
+/// Issues #413 and #475: an unread message is told at a glance by a dot in the app colour at its
+/// row's start, centred on its sender's line, and its sender and subject in Semibold; a read one
+/// by neither. A dot is a shape, so it's told without its colour (colour blindness, a desktop's
+/// high contrast) and in any font (one whose Semibold is near its Regular); the bar at a row's
+/// start, which it was, is the selection's in the folder pane, and was hard to see. Its subject
+/// and time aren't in the app colour (they made four marks, and the list loud).
+#[test]
+fn unread_is_a_dot_by_the_sender_and_semibold_not_colour() {
+    let (mut a, _) = app("unread-marks");
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    let unread: Vec<_> = a.session.list.iter().filter(|m| !m.flags.seen).cloned().collect();
+    let size = egui::vec2(1280.0, 800.0);
+    let out = sized_frame(&ctx, &mut a, size, vec![]);
+    let accent = a.ui.tokens.accent;
+    let colour_of = |text: &str| {
+        out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == text => {
+                let own = t.galley.job.sections.first().map(|x| x.format.color).filter(|c| *c != egui::Color32::PLACEHOLDER);
+                Some(t.override_text_color.or(own).unwrap_or(t.fallback_color))
+            }
+            _ => None,
+        })
+    };
+    let text_rects = |text: &str| -> Vec<egui::Rect> {
+        out.shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == text => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+                _ => None,
+            })
+            .collect()
+    };
+    // The unread rows drawn (the list's, not the reading pane's): their subject, and the sender
+    // on the line above it.
+    let shown: Vec<(&mailcraft_engine::model::SharedSummary, egui::Rect)> = unread
+        .iter()
+        .filter_map(|m| {
+            let subject = *text_rects(&m.subject).iter().min_by(|a, b| a.left().total_cmp(&b.left()))?;
+            let who = text_rects(m.from.display()).into_iter().find(|w| (subject.center().y - w.center().y - 20.0).abs() < 4.0)?;
+            Some((m, who))
+        })
+        .collect();
+    assert!(shown.len() >= 2, "the sample's unread mail in the list: {}", shown.len());
+    // The list's gutter, before its avatars: the folder pane's dots, and an avatar in the app
+    // colour, aren't these.
+    let names_at = shown.iter().map(|(_, w)| w.left()).fold(f32::MAX, f32::min);
+    let in_gutter = |x: f32| (names_at - 64.0..names_at - 40.0).contains(&x);
+    let dots: Vec<egui::epaint::CircleShape> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Circle(c) if c.fill == accent && in_gutter(c.center.x) => Some(*c),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dots.len(), shown.len(), "a dot for each unread row, none for the read: {dots:?}");
+    for (m, who) in &shown {
+        let dot = dots.iter().find(|d| (d.center.y - who.center().y).abs() <= 1.5).expect("a dot on its sender's line");
+        assert!((7.0..=9.0).contains(&(dot.radius * 2.0)), "8 points across: {dot:?}");
+        assert!(dot.center.x + dot.radius + 4.0 <= who.left() - 30.0, "before the avatar and the name: {dot:?} {who:?}");
+        let subject = colour_of(&m.subject).expect("its subject drawn");
+        assert_ne!(subject, accent, "the subject in the text's colour");
+        let time = crate::i18n::date(&mailcraft_engine::model::dates::list_time(m.when(), &a.session.clock));
+        assert_ne!(colour_of(&time), Some(accent), "the time quiet");
+    }
+    // No bar in the app colour in the list: that's the selected folder's.
+    let bars: Vec<egui::Rect> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.fill == accent && r.rect.width() <= 4.0 && in_gutter(r.rect.center().x) => Some(r.rect),
+            _ => None,
+        })
+        .collect();
+    assert!(bars.is_empty(), "no bar beside the dots: {bars:?}");
+    // Its colour reads on the row, at rest, pointed at or selected, in either theme and with an
+    // accent of the user's (WCAG's 3:1 for what isn't text).
+    for dark in [false, true] {
+        for chosen in [None, Some([0xFF, 0xD4, 0x00]), Some([0x8A, 0x2B, 0xE2])] {
+            let t = crate::theme::Tokens::themed(dark, chosen, false);
+            for ground in [t.surface, t.hover_row, t.accent_soft] {
+                let c = crate::theme::contrast([t.accent.r(), t.accent.g(), t.accent.b()], [ground.r(), ground.g(), ground.b()]);
+                assert!(c >= 3.0, "dark {dark}, accent {chosen:?}: {c:.2} on {ground:?}");
+            }
+        }
+    }
+}
+
+/// The folder open is lit once in the folder pane: the Inbox, in Favorites and in its account,
+/// was lit in both. Picked in Favorites, its favourite is the one lit; in its account, that.
+#[test]
+fn the_folder_open_is_lit_once() {
+    let (mut a, _) = app("folder-lit-once");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1280.0, 800.0);
+    frame(&ctx, &mut a, vec![]);
+    let lit = |ctx: &egui::Context, a: &mut MailApp| {
+        named(ctx, a, size).into_iter().filter(|n| n.role == Role::TreeItem && n.selected).filter_map(|n| n.rect).collect::<Vec<_>>()
+    };
+    let inboxes: Vec<egui::Rect> = named(&ctx, &mut a, size)
+        .into_iter()
+        .filter(|n| n.role == Role::TreeItem && n.name().is_some_and(|l| l.starts_with("Inbox")))
+        .filter_map(|n| n.rect)
+        .collect();
+    assert_eq!(inboxes.len(), 2, "in Favorites and in its account");
+    for at in inboxes {
+        click(&ctx, &mut a, at.center());
+        frame(&ctx, &mut a, vec![]);
+        let now = lit(&ctx, &mut a);
+        assert_eq!(now.len(), 1, "lit once: {now:?}");
+        assert!((now[0].center().y - at.center().y).abs() < 1.0, "the one clicked");
+    }
+}
+
+/// Issue #348: the user's own keys, from `keymap.json` beside the account list as the window
+/// opens. J goes up instead of down, Ctrl+R taken away writes no reply, and G then I opens All
+/// Inboxes; in the search box G and I are typed, not run. The entry it can't use is said.
+#[test]
+fn keys_of_ones_own_run_their_commands() {
+    let dir = scratch("own-keys");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = r#"{"j": "list.prev", "ctrl+r": null, "g i": {"command": "folder.unified", "params": {"role": "inbox"}}, "q": "no.such"}"#;
+    std::fs::write(dir.join("keymap.json"), file).unwrap();
+    let store = scratch_store(Store::open(&dir).unwrap());
+    sample::seed_if_empty(&store, NOW).unwrap();
+    let s = Session::open(Some(store), Clock::new(NOW, 0));
+    let mut a = MailApp::new(s, Box::new(NullBackend), Box::new(NullServices(NOW)));
+    assert!(a.session.notices.iter().any(|n| n.error && n.text.contains("keymap.json") && n.text.ends_with(": q")), "{:?}", a.session.notices);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    frame(&ctx, &mut a, vec![key(Key::ArrowDown, Modifiers::NONE), key(Key::ArrowDown, Modifiers::NONE)]);
+    let keys = a.session.row_keys();
+    assert_eq!(a.session.focus.as_ref(), Some(&keys[2]));
+    frame(&ctx, &mut a, vec![key(Key::J, Modifiers::NONE), key(Key::J, Modifiers::NONE)]);
+    assert_eq!(a.session.focus.as_ref(), Some(&keys[0]), "J went up, twice");
+    assert!(a.session.reading.is_some());
+    frame(&ctx, &mut a, vec![key(Key::R, Modifiers::COMMAND)]);
+    assert!(a.session.compose.is_none(), "Ctrl+R wrote a reply");
+    // Typed in the search box: not run.
+    frame(&ctx, &mut a, vec![key(Key::E, Modifiers::COMMAND)]);
+    frame(&ctx, &mut a, vec![]);
+    assert!(a.ui.search_focused);
+    for k in [Key::G, Key::I] {
+        frame(&ctx, &mut a, vec![key(k, Modifiers::NONE)]);
+    }
+    assert!(!matches!(a.session.view, mailcraft_engine::View::Unified { .. }), "run from the search box");
+    ctx.memory_mut(|m| m.stop_text_input());
+    frame(&ctx, &mut a, vec![]);
+    for k in [Key::G, Key::I] {
+        frame(&ctx, &mut a, vec![key(k, Modifiers::NONE)]);
+    }
+    assert!(matches!(a.session.view, mailcraft_engine::View::Unified { .. }), "{:?}", a.session.view);
+}
+
+/// A key of one's own with Shift on punctuation: `Ctrl+Shift+/` is pressed as the system sends
+/// it, the key typing `?` where `/` is (as SoundCraft found), and its command runs; Shift and
+/// a key that names a shortcut as typed keeps that one.
+#[test]
+fn a_shifted_punctuation_key_of_ones_own_runs() {
+    let dir = scratch("own-shifted-keys");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("keymap.json"), r#"{"ctrl+shift+/": "list.prev"}"#).unwrap();
+    let store = scratch_store(Store::open(&dir).unwrap());
+    sample::seed_if_empty(&store, NOW).unwrap();
+    let s = Session::open(Some(store), Clock::new(NOW, 0));
+    let mut a = MailApp::new(s, Box::new(NullBackend), Box::new(NullServices(NOW)));
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    frame(&ctx, &mut a, vec![key(Key::ArrowDown, Modifiers::NONE)]);
+    let keys = a.session.row_keys();
+    assert_eq!(a.session.focus.as_ref(), Some(&keys[1]));
+    let shifted = Modifiers::COMMAND | Modifiers::SHIFT;
+    let typed = Event::Key { key: Key::Questionmark, physical_key: Some(Key::Slash), pressed: true, repeat: false, modifiers: shifted };
+    frame(&ctx, &mut a, vec![typed]);
+    assert_eq!(a.session.focus.as_ref(), Some(&keys[0]), "Ctrl+Shift+/ went up");
+}
+
+/// Left folds the group of the message the list's focus is on, as Outlook's does, and its heading
+/// has the keyboard, for a screen reader to read; Right shows it again. The other way round in
+/// Hebrew, whose headings' arrows point left.
+#[test]
+fn left_and_right_fold_the_group_from_the_keyboard() {
+    for (lang, fold, show) in [("en", Key::ArrowLeft, Key::ArrowRight), ("he", Key::ArrowRight, Key::ArrowLeft)] {
+        let (mut a, _) = app(&format!("fold-keys-{lang}"));
+        a.ui.language = lang.into();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        for _ in 0..3 {
+            frame(&ctx, &mut a, vec![]);
+        }
+        frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+        frame(&ctx, &mut a, vec![]);
+        frame(&ctx, &mut a, vec![key(fold, Modifiers::NONE)]);
+        for _ in 0..3 {
+            frame(&ctx, &mut a, vec![]);
+        }
+        assert!(a.session.heading_folded(0), "{lang}: folded");
+        assert_eq!((a.session.on_heading(), a.session.selection.len()), (Some(0), 0), "{lang}");
+        assert!(a.ui.row_keyboard.is_some() && ctx.memory(|m| m.focused()) == a.ui.row_keyboard, "{lang}: its heading has the keyboard");
+        frame(&ctx, &mut a, vec![key(show, Modifiers::NONE)]);
+        frame(&ctx, &mut a, vec![]);
+        assert!(!a.session.heading_folded(0), "{lang}: shown");
+        // On into the group, one message a press.
+        frame(&ctx, &mut a, vec![key(Key::ArrowDown, Modifiers::NONE)]);
+        frame(&ctx, &mut a, vec![]);
+        assert_eq!(a.session.focus.as_ref(), a.session.row_keys().first(), "{lang}");
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+}
+
+/// Found in review: Left with text of the message selected, or one of its attachments, folded the
+/// message's group in the list and put the message away. It's the reading pane's there.
+#[test]
+fn left_in_the_reading_pane_leaves_the_list_alone() {
+    let (mut a, _) = app("fold-keys-reading");
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    for what in ["attachments", "text"] {
+        a.ui.attachments_active = what == "attachments";
+        a.ui.text_selection.keys = what == "text";
+        ctx.memory_mut(|m| {
+            if let Some(f) = m.focused() {
+                m.surrender_focus(f)
+            }
+        });
+        frame(&ctx, &mut a, vec![key(Key::ArrowLeft, Modifiers::NONE)]);
+        assert!(!a.session.heading_folded(0) && a.session.reading.is_some(), "{what}");
+    }
+}
+
+/// The window with `keys` in `keymap.json`, and the folder it's in.
+fn with_keys(name: &str, keys: &str) -> (egui::Context, MailApp, std::path::PathBuf) {
+    let dir = scratch(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("keymap.json"), keys).unwrap();
+    let store = scratch_store(Store::open(&dir).unwrap());
+    sample::seed_if_empty(&store, NOW).unwrap();
+    let a = MailApp::new(Session::open(Some(store), Clock::new(NOW, 0)), Box::new(NullBackend), Box::new(NullServices(NOW)));
+    let ctx = egui::Context::default();
+    (ctx, a, dir)
+}
+
+/// Issue #414: `keymap.json` changed while MailCraft is open is read again as its window comes
+/// forward, with a dialog open too; one gone leaves MailCraft's own keys.
+#[test]
+fn a_changed_keymap_is_read_as_the_window_comes_forward() {
+    let (ctx, mut a, dir) = with_keys("keys-again", r#"{"j": "list.prev"}"#);
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    let keys = a.session.row_keys();
+    std::fs::write(dir.join("keymap.json"), r#"{"j": "list.last"}"#).unwrap();
+    a.ui.dialog = Some(Dialog::move_to());
+    frame(&ctx, &mut a, vec![Event::WindowFocused(true)]);
+    a.ui.dialog = None;
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::J, Modifiers::NONE)]);
+    assert_eq!(a.session.focus.as_ref(), keys.last());
+    std::fs::write(dir.join("keymap.json"), "{").unwrap();
+    frame(&ctx, &mut a, vec![Event::WindowFocused(true)]);
+    assert!(a.session.notices.last().is_some_and(|n| n.error && n.text.contains("keymap.json")), "a slip is said");
+    std::fs::remove_file(dir.join("keymap.json")).unwrap();
+    frame(&ctx, &mut a, vec![Event::WindowFocused(true)]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    frame(&ctx, &mut a, vec![key(Key::J, Modifiers::NONE)]);
+    assert_eq!(a.session.focus.as_ref(), Some(&keys[1]), "J goes down again");
+}
+
+/// Issue #414: the list of keys has the user's own as the file has them, and leaves out the ones
+/// of MailCraft's they take over, or take away.
+#[test]
+fn the_key_list_shows_the_keys_in_force() {
+    let (ctx, mut a, _) = with_keys(
+        "key-list",
+        r#"{"j": "list.prev", "ctrl+r": null, "g s": {"command": "folder.unified", "params": {"role": "sent"}}, "q": "help.keys"}"#,
+    );
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Q, Modifiers::NONE)]);
+    let Some(Dialog::Keys(list)) = &a.ui.dialog else { panic!("no list") };
+    let own: Vec<(&str, &str)> = list.own.iter().map(|(k, w)| (k.as_str(), w.as_str())).collect();
+    assert_eq!(own, [("G S", r#"folder.unified {"role":"sent"}"#), ("J", "list.prev"), ("Q", "help.keys")]);
+    let of = |what: &str| list.built_in.iter().find(|(_, w)| *w == what).map(|(k, _)| k.as_str());
+    assert_eq!((of("Next message"), of("Reply")), (Some("Down"), None));
+    frame(&ctx, &mut a, vec![key(Key::Escape, Modifiers::NONE)]);
+    assert!(a.ui.dialog.is_none());
+}
+
+/// Issue #414: a key scrolls the message in the reading pane, down and back up, the list staying
+/// where it is; and one goes to the next folder, only in Mail.
+#[test]
+fn keys_scroll_the_message_and_step_folders() {
+    let down = r#"{"command": "reading.scrollDown", "params": {"page": true}}"#;
+    let (ctx, mut a, _) = with_keys("scroll-keys", &format!(r#"{{"d": {down}, "u": "reading.scrollUp", "n": "folderPane.next"}}"#));
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![key(Key::Home, Modifiers::NONE)]);
+    let (focus, reading) = (a.session.focus.clone(), a.session.reading.as_ref().map(|r| r.key.clone()));
+    frame(&ctx, &mut a, vec![key(Key::D, Modifiers::NONE)]);
+    assert!(a.session.reading_scroll.is_none(), "the pane took it");
+    assert_eq!((&a.session.focus, a.session.reading.as_ref().map(|r| r.key.clone())), (&focus, reading));
+    let view = a.session.view.clone();
+    a.run("view.calendar", json!({}));
+    frame(&ctx, &mut a, vec![key(Key::N, Modifiers::NONE)]);
+    assert_eq!(a.session.view, view, "the folders aren't Calendar's");
+    a.run("view.mail", json!({}));
+    frame(&ctx, &mut a, vec![key(Key::N, Modifiers::NONE)]);
+    assert_ne!(a.session.view, view);
 }

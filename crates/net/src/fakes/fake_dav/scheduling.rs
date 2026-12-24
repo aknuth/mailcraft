@@ -10,7 +10,7 @@ use super::*;
 use crate::dav::{Dav, Where, sync};
 
 const AT: Where<'static> =
-    Where { email: USER, username: "", others: &[], imap_host: "imap.example", caldav: None, carddav: None, mails: true, look_again: false };
+    Where { email: USER, username: "", others: &[], imap_host: "127.0.0.1", caldav: None, carddav: None, mails: true, look_again: false };
 
 fn person(email: &str, partstat: &str) -> Attendee {
     Attendee { email: email.into(), partstat: partstat.into(), ..Default::default() }
@@ -82,6 +82,56 @@ fn the_users_meeting_tells_a_scheduling_server_to_leave_it() {
     }
 }
 
+/// Issue #278: the calendar a server that schedules names the user's default is asked for at the
+/// first sync, then only when the calendars change; one that doesn't schedule isn't asked.
+#[test]
+fn the_servers_default_calendar_is_asked_once_and_again_as_calendars_change() {
+    for schedules in [true, false] {
+        let server = serve();
+        server.data.lock().unwrap().schedules = schedules;
+        let (mut pim, cal) = pim_at(&server);
+        let asked = |server: &Server| server.data.lock().unwrap().log.iter().filter(|l| l.ends_with(INBOX)).count();
+        let out = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 100, Zone::UTC).unwrap();
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+        assert_eq!(out.default_calendar, schedules.then(|| cal.clone()), "schedules: {schedules}");
+        assert_eq!(asked(&server), usize::from(schedules));
+        if !schedules {
+            continue;
+        }
+        // Known, and the same calendars: not asked again.
+        pim.server_default = out.default_calendar.clone();
+        pim.server_default_at = Some(100);
+        pim.calendars = out.calendars.clone().unwrap_or_default();
+        let again = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 200, Zone::UTC).unwrap();
+        assert_eq!((again.default_calendar, asked(&server)), (None, 1), "known: not asked again");
+        // A day on, the same calendars: asked again, as another program may have set another.
+        let a_day_on = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 100 + 86_401, Zone::UTC).unwrap();
+        assert_eq!((a_day_on.default_calendar, asked(&server)), (Some(cal.clone()), 2), "a day on: asked again");
+        // Answered "later" than now, the clock set back since: asked again.
+        pim.server_default_at = Some(1_000_000);
+        let set_back = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 200, Zone::UTC).unwrap();
+        assert_eq!((set_back.default_calendar, asked(&server)), (Some(cal.clone()), 3), "the clock set back: asked again");
+        pim.server_default_at = Some(100);
+        // A calendar gone since (or one new): asked again.
+        pim.calendars.push(mailcraft_model::pim::CalendarInfo { id: format!("{}/dav/cal/gone/", server.base), ..Default::default() });
+        let changed = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 300, Zone::UTC).unwrap();
+        assert_eq!((changed.default_calendar, asked(&server)), (Some(cal.clone()), 4), "the calendars changed: asked again");
+        assert!(!changed.default_calendar_failed);
+        // Changed again, and the inbox doesn't answer: said, so it's asked at the next sync,
+        // though the calendars are the same then.
+        server.data.lock().unwrap().unreadable.push(INBOX.into());
+        pim.calendars.last_mut().expect("the one gone").id = format!("{}/dav/cal/gone-too/", server.base);
+        let failed = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 400, Zone::UTC).unwrap();
+        assert!(failed.errors.is_empty(), "{:?}", failed.errors);
+        assert_eq!((failed.default_calendar, failed.default_calendar_failed, asked(&server)), (None, true, 5), "not answered");
+        server.data.lock().unwrap().unreadable.clear();
+        pim.server_default = None;
+        pim.calendars = failed.calendars.clone().unwrap_or_default();
+        let retried = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 500, Zone::UTC).unwrap();
+        assert_eq!((retried.default_calendar, asked(&server)), (Some(cal.clone()), 6), "asked again");
+    }
+}
+
 /// An invitation from elsewhere put in the calendar here: the server never had the meeting, so
 /// the copy is marked as the guest's own, and the server leaves its answers to MailCraft. A
 /// meeting the server put in the calendar itself (a colleague's) is answered over its copy, as
@@ -111,6 +161,26 @@ fn a_guests_copy_is_marked_unless_the_server_put_it_there() {
     assert!(data.contains("PARTSTAT=ACCEPTED:mailto:me@studio.example"), "{data}");
     let back = out.events.iter().find(|e| e.event.uid == "from-mail").expect("read back");
     assert!(ical::is_guest_copy(&back.event) && back.event.client_scheduled);
+}
+
+/// Found in review: a copy of a meeting the server found by its uid was stored over at the
+/// address the server's answer named, on whatever server that was, with the password. Only on
+/// the calendars' own: one named elsewhere is left alone, and the refusal said.
+#[test]
+fn a_copy_named_on_another_server_isnt_written_there() {
+    let other = serve();
+    let server = serve();
+    {
+        let mut d = server.data.lock().unwrap();
+        d.schedules = true;
+        d.put(&format!("{CAL}colleagues-name.ics"), &ical::write(&[meeting("theirs", "ann@studio.example", "NEEDS-ACTION")], None, 0));
+        d.items_elsewhere = Some(other.base.clone());
+    }
+    let (mut pim, cal) = pim_at(&server);
+    pim.events.push(StoredEvent { calendar: cal, event: meeting("theirs", "ann@studio.example", "ACCEPTED"), dirty: true, ..Default::default() });
+    let out = sync(&Dav::new(USER, PASSWORD), &AT, &pim, 100, Zone::UTC).unwrap();
+    assert!(other.data.lock().unwrap().log.is_empty(), "{:?}", other.data.lock().unwrap().log);
+    assert!(out.errors.iter().any(|e| e.contains("409")), "{:?}", out.errors);
 }
 
 /// A guest's own copy answered again is stored over, still saying MailCraft answers (known

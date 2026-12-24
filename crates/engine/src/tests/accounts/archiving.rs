@@ -110,7 +110,7 @@ fn old_mail_leaves_the_mailbox_once_the_archive_has_it() {
     s.apply(Event::Body { key: older.clone(), raw: b"Subject: Older\r\n\r\nText.\r\n".to_vec() });
     assert_eq!(written(&mut s), (id.clone(), "C:/Mail/archive.pst".to_string(), vec!["INBOX".to_string()]));
 
-    // Written so far: said, and nothing leaves yet.
+    // Written so far: kept for the Activity panel (not a notice), and nothing leaves yet.
     s.apply(Event::Archived {
         account: id.clone(),
         path: "C:/Mail/archive.pst".into(),
@@ -121,7 +121,8 @@ fn old_mail_leaves_the_mailbox_once_the_archive_has_it() {
         done: false,
         error: None,
     });
-    assert!(s.notices.last().is_some_and(|n| n.text.contains("2 messages so far")));
+    assert_eq!(s.archive_so_far(), Some(2));
+    assert!(!s.notices.iter().any(|n| n.text.contains("so far")), "no notice every few seconds");
     assert_eq!(s.list.len(), 3);
 
     // Done, the file holding the three: they leave the mailbox, the new one stays, and the file
@@ -134,6 +135,19 @@ fn old_mail_leaves_the_mailbox_once_the_archive_has_it() {
     assert!(s.accounts.iter().any(|a| a.config.name == "archive" && a.is_local()));
     assert!(s.notices.iter().any(|n| !n.error && n.text.contains("3 messages archived to archive.pst")), "{:?}", s.notices);
     assert!(s.archiving.is_none(), "another can start");
+}
+
+/// New mail that isn't here isn't downloaded for the archive: only the old is.
+#[test]
+fn only_old_mail_is_downloaded_to_archive() {
+    let (mut s, id, [_, older, ..]) = mailbox("archive-downloads");
+    let key = MessageKey { account: id.clone(), folder: "INBOX".into(), validity: 3, uid: 4 };
+    file_in(&mut s, Summary { key, subject: "Newer".into(), date: NOW - 60, ..Default::default() }, None);
+    s.take_jobs();
+    s.run("dataFile.archive", &json!({"path": "C:/Mail/archive.pst", "before": BEFORE, "account": id, "folder": "INBOX"})).unwrap();
+    searched(&mut s, &id, std::slice::from_ref(&older));
+    let jobs = s.take_jobs();
+    assert!(matches!(jobs.as_slice(), [Job::FetchBody { key }] if *key == older), "{jobs:?}");
 }
 
 /// A folder that found as many as a server finds at a time may have more: another round

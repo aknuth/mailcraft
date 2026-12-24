@@ -16,9 +16,10 @@ const CALENDAR_DATA: &str = "text/calendar; charset=utf-8";
 /// A file name for a new item (one already on the server keeps the address it has). A short
 /// uid of plain characters is the name; any other keeps its readable start and adds `~` and a
 /// hash of the whole uid, so two uids alike in what's kept still get names of their own (a plain
-/// name never has a `~`).
+/// name never has a `~`). `@` is plain (an address's path may have it, RFC 3986): MailCraft's own
+/// uids have one, and Zimbra takes an event only by its uid's name (#401).
 pub(super) fn resource_name(uid: &str, ext: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@');
     if !uid.is_empty() && uid.len() <= NAME_KEEP && uid.chars().all(plain) {
         return format!("{uid}.{ext}");
     }
@@ -47,49 +48,127 @@ impl Run<'_> {
     }
 }
 
+/// A home the engine kept (`home`), if it's where one would be taken now: on a host of the
+/// account's own, or on the site of the address the user gave (`given`; a home found on a host of
+/// the account's, where that address sent MailCraft on, is kept too: found in review, it was
+/// looked for again at every sync). One kept
+/// before that was so (GHSA-fqq8-f723-24r4: a host that never asked for the password could name
+/// it) is dropped, and `true` says it's looked for again now: it would have the password sent
+/// to it at every sync.
+pub(crate) fn stored(home: Option<&str>, at: &Where, given: Option<&str>, found_at: Option<&str>) -> (Option<String>, bool) {
+    let Some(home) = home.filter(|h| !h.is_empty()) else { return (None, false) };
+    let host = Url::parse(home).map(|u| u.host).unwrap_or_default();
+    let given = given.filter(|g| !g.trim().is_empty()).and_then(given_url).and_then(|g| Url::parse(&g).ok());
+    let own = guard::Guard::new(at.email, at.imap_host).own(&host);
+    // On the site of the given address's host, or of the host it was found at from there (where
+    // a redirect sent MailCraft on, which took it on that host's site: found in the ninth review,
+    // `a.x.example` sending on to `b.x.example`, the home at `c.b.x.example` was found there,
+    // then dropped at every sync, the rooms, free/busy and work time with it).
+    // Only while that host is itself on the given address's site (found in the tenth review: one
+    // only of the account's own, `caldav.ovh.net`, kept homes on its neighbours, anyone's
+    // `vps123456.ovh.net`, and kept them after the account's address changed); one only of the
+    // account's own covers its own hosts, as `own` says.
+    let found_at = found_at.filter(|f| !f.is_empty() && given.as_ref().is_some_and(|g| http::same_site(f, &g.host)));
+    let taken = own || given.is_some_and(|g| http::same_site(&host, &g.host)) || found_at.is_some_and(|f| http::same_site(&host, f));
+    if taken {
+        return (Some(home.to_string()), false);
+    }
+    log::info!("calendars and contacts: the home kept is on {host}, not a server of the account's: looked for again");
+    (None, true)
+}
+
 /// Sync an account's calendars and address books with its server. `pim` is what the engine
 /// last saved; nothing is written here: the result is for the engine to merge.
 pub fn sync(dav: &Dav, at: &Where, pim: &Pim, now: i64, local: mailcraft_model::zone::Zone) -> Result<DavSync> {
     let mut out = DavSync::default();
-    // Where the collections live (looked up once; again a day after finding none, or as MailCraft
-    // starts). An address the user gave is followed instead of looking, and what's wrong with it
-    // is said.
+    // Where the collections live (looked up once; again a day after finding none, after
+    // signing in again, or as MailCraft starts). An address the user gave is followed instead of looking, and what's
+    // wrong with it is said.
     let retry = at.look_again || pim.dav_checked.is_none_or(|t| now.saturating_sub(t) > 86_400);
     // A given address that holds nothing is said once and remembered as none, as one that wasn't
     // found is (looked at again a day on, or when it's changed); a refused sign-in stops the sync.
-    let find = |kind: Kind, given: Option<&str>, errors: &mut Vec<String>| -> Result<Option<String>> {
-        match given.filter(|g| !g.trim().is_empty()) {
-            Some(g) => match dav.home_given(kind, g) {
-                Ok(h) => Ok(Some(h)),
-                Err(NetError::No(e)) => {
-                    errors.push(e);
+    // Google refusing the access token a permission it lacks (an account signed in before
+    // MailCraft asked for calendars) is said the same way: the rest syncs, and signing in again
+    // looks again.
+    let find = |kind: Kind, given: Option<&str>, errors: &mut Vec<String>| -> Result<Option<(String, Option<String>)>> {
+        let given = given.filter(|g| !g.trim().is_empty());
+        let found = match given {
+            Some(g) => dav.home_given_at(kind, g).map(Some),
+            None => dav.discover(kind, at.email, at.imap_host).map(|h| h.map(|h| (h, None))),
+        };
+        match found {
+            Err(NetError::No(e)) if given.is_some() => {
+                errors.push(e);
+                Ok(None)
+            }
+            Err(e) => match dav.permission_refused(&e) {
+                Some(why) => {
+                    errors.push(why);
                     Ok(None)
                 }
-                Err(e) => Err(e),
+                None => Err(e),
             },
-            None => dav.discover(kind, at.email, at.imap_host),
+            r => r,
         }
     };
-    out.caldav_home = match &pim.caldav_home {
-        Some(h) if !h.is_empty() => Some(h.clone()),
-        _ if retry => find(Kind::Calendars, at.caldav, &mut out.errors)?,
-        _ => None,
+    let mut looked = false;
+    let (caldav_home, dropped_cal) = stored(pim.caldav_home.as_deref(), at, at.caldav, pim.caldav_found_at.as_deref());
+    (out.caldav_home, out.caldav_found_at) = match caldav_home {
+        Some(h) => (Some(h), pim.caldav_found_at.clone()),
+        _ if retry || dropped_cal => {
+            looked = true;
+            find(Kind::Calendars, at.caldav, &mut out.errors)?.map_or((None, None), |(h, f)| (Some(h), f))
+        }
+        _ => (None, None),
     };
-    out.carddav_home = match &pim.carddav_home {
-        Some(h) if !h.is_empty() => Some(h.clone()),
-        _ if retry => find(Kind::Contacts, at.carddav, &mut out.errors)?,
-        _ => None,
+    let (carddav_home, dropped_card) = stored(pim.carddav_home.as_deref(), at, at.carddav, pim.carddav_found_at.as_deref());
+    (out.carddav_home, out.carddav_found_at) = match carddav_home {
+        Some(h) => (Some(h), pim.carddav_found_at.clone()),
+        _ if retry || dropped_card => {
+            looked = true;
+            find(Kind::Contacts, at.carddav, &mut out.errors)?.map_or((None, None), |(h, f)| (Some(h), f))
+        }
+        _ => (None, None),
     };
+    // A home kept that isn't the account's any more and none found instead: said, rather than
+    // syncing nothing without a word (found in review: a mail service's calendars on a server
+    // under another name of its were dropped so).
+    for (dropped, kept, found, what) in [
+        (dropped_cal, pim.caldav_home.as_deref(), out.caldav_home.is_some(), "Calendars"),
+        (dropped_card, pim.carddav_home.as_deref(), out.carddav_home.is_some(), "Contacts"),
+    ] {
+        if dropped && !found {
+            let host = kept.and_then(|h| Url::parse(h).ok()).map(|u| u.host).unwrap_or_default();
+            out.errors.push(format!(
+                "{what}: their server, {host}, isn't one of the account's, so MailCraft won't send it the password. To use it, type its address in the account's calendar and contacts settings"
+            ));
+        }
+    }
     out.checked = now;
+    // The day is counted from the last look, not from this sync.
+    out.homes_kept = !looked;
     // Whether the calendar server schedules meetings itself (asked at every sync: it's one short
-    // request, and a server's settings change). Not known, what was known stays.
+    // request, and a server's settings change). Not known, what was known stays. Google refusing
+    // the token the calendars (a later sign-in that granted the contacts alone): said, and they're
+    // looked for again as when none were found, the contacts syncing meanwhile; nothing of the
+    // calendars is sent or read, as their server isn't the sync's any more.
     if let Some(home) = &out.caldav_home {
         out.auto_schedule = match dav.schedules(home) {
             Ok(b) => Some(b),
-            Err(e @ NetError::Auth(_)) => return Err(e),
-            Err(_) => None,
+            Err(e) => match dav.permission_refused(&e) {
+                Some(why) => {
+                    out.errors.push(why);
+                    out.caldav_home = None;
+                    None
+                }
+                None if matches!(e, NetError::Auth(_)) => return Err(e),
+                None => None,
+            },
         };
     }
+    // Calendars are sent to only with their server known: not after a refusal, though their
+    // server may be the contacts' too, nor at the syncs after it, until they're found again.
+    let calendars = out.caldav_home.is_some();
     let schedules = out.auto_schedule.unwrap_or(pim.auto_schedule);
     let origins: Vec<String> =
         [&out.caldav_home, &out.carddav_home].into_iter().flatten().filter_map(|h| Url::parse(h).ok()).map(|u| u.origin()).collect();
@@ -98,11 +177,89 @@ pub fn sync(dav: &Dav, at: &Where, pim: &Pim, now: i64, local: mailcraft_model::
     // Items whose change the server refused for good: read again below, whatever their etag.
     let mut refetch: Vec<String> = Vec::new();
     run.push_deletions(&mut out, &mut refetch)?;
-    run.push_events(&mut out, &mut refetch)?;
-    run.push_cards(&mut out)?;
+    if calendars {
+        run.push_events(&mut out, &mut refetch)?;
+    }
+    if let Err(e) = run.push_cards(&mut out) {
+        contacts_refused(dav, e, &mut out)?;
+    }
+    if calendars {
+        run.push_tasks(&mut out, &mut refetch)?;
+        run.make_task_lists(&mut out)?;
+    }
     run.read_calendars(&refetch, &mut out)?;
-    run.read_books(&mut out)?;
+    let asked = server_default(dav, pim, &out, schedules);
+    out.default_calendar_failed = asked.as_ref().is_some_and(Option::is_none);
+    out.default_calendar = asked.flatten();
+    if let Err(e) = run.read_books(&mut out) {
+        contacts_refused(dav, e, &mut out)?;
+    }
     Ok(out)
+}
+
+/// The calendar a server that schedules takes as the user's default (issue #278): asked the first
+/// time, again when its calendars aren't the ones they were (one made or removed may be the
+/// default now), and a day after it last answered (another program may have set another),
+/// `Some("")` when it names none. `None`: not asked; `Some(None)`: asked and not answered.
+fn server_default(dav: &Dav, pim: &Pim, out: &DavSync, schedules: bool) -> Option<Option<String>> {
+    let (true, Some(home), Some(list)) = (schedules, &out.caldav_home, &out.calendars) else { return None };
+    let was: std::collections::BTreeSet<&str> =
+        pim.calendars.iter().map(|c| c.id.as_str()).filter(|id| mailcraft_model::pim::is_server_calendar(id)).collect();
+    let now: std::collections::BTreeSet<&str> =
+        list.iter().map(|c| c.id.as_str()).filter(|id| mailcraft_model::pim::is_server_calendar(id)).collect();
+    // An answer "later" than now (the clock set back since) isn't lately: asked again.
+    let lately = pim.server_default_at.is_some_and(|at| (0..=86_400).contains(&out.checked.saturating_sub(at)));
+    if pim.server_default.is_some() && was == now && lately {
+        return None;
+    }
+    Some(dav.default_calendar(home).ok().map(Option::unwrap_or_default))
+}
+
+impl Run<'_> {
+    /// The task lists asked for (issue #294), each a collection of its own under the calendars'
+    /// home, named for it (another name beside one there already); read with the others below.
+    fn make_task_lists(&self, out: &mut DavSync) -> Result<()> {
+        let Some(home) = out.caldav_home.clone().filter(|h| !h.is_empty()) else { return Ok(()) };
+        for name in self.pim.new_task_lists.iter().take(10) {
+            out.made_task_lists.push(name.clone());
+            let slug: String = name
+                .chars()
+                .filter_map(|c| if c.is_ascii_alphanumeric() { Some(c.to_ascii_lowercase()) } else { c.is_whitespace().then_some('-') })
+                .take(40)
+                .collect();
+            let slug = if slug.trim_matches('-').is_empty() { "tasks".to_string() } else { slug.trim_matches('-').to_string() };
+            let mut made = Err(0);
+            for n in 1..=5 {
+                let url =
+                    if n == 1 { format!("{}/{slug}/", home.trim_end_matches('/')) } else { format!("{}/{slug}-{n}/", home.trim_end_matches('/')) };
+                made = self.dav.make_task_list(&url, name)?;
+                // Something there already by that name: the next one.
+                if made != Err(405) {
+                    break;
+                }
+            }
+            if let Err(s) = made {
+                out.errors.push(format!("{name}: the server didn't make this task list (HTTP {s})"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A contacts step's error. Google refusing the token its contacts (a sign-in that granted the
+/// calendars alone) is said, and the contacts are looked for again as when none were found (a
+/// day on, or once signed in again), the calendars syncing meanwhile. Anything else stops the sync.
+fn contacts_refused(dav: &Dav, e: NetError, out: &mut DavSync) -> Result<()> {
+    let Some(why) = dav.permission_refused(&e) else { return Err(e) };
+    if !out.errors.contains(&why) {
+        out.errors.push(why);
+    }
+    // What was read of them before is dropped: none of it is merged.
+    (out.carddav_home, out.books) = (None, None);
+    out.cards.clear();
+    out.synced_books.clear();
+    out.unchanged_books.clear();
+    Ok(())
 }
 
 /// The server's copy of an item comes in place of the one here: it's read again, whatever its
@@ -126,10 +283,10 @@ fn unreadable<T>(read: Result<T>, name: &str, errors: &mut Vec<String>) -> Resul
     }
 }
 
-/// A calendar's name: the server's, with whose it is when it's someone else's (two calendars
+/// A calendar's or task list's name: the server's (`unnamed` without one), with whose it is when it's someone else's (two calendars
 /// both called "Calendar", the user's and a colleague's shared with them, told apart).
-pub(super) fn calendar_name(c: &Item) -> String {
-    let name = c.props.get("displayname").map(|n| n.trim()).filter(|n| !n.is_empty()).unwrap_or("Calendar");
+pub(super) fn calendar_name(c: &Item, unnamed: &str) -> String {
+    let name = c.props.get("displayname").map(|n| n.trim()).filter(|n| !n.is_empty()).unwrap_or(unnamed);
     match &c.owner {
         Some(o) if !name.to_lowercase().contains(&o.to_lowercase()) => format!("{name} ({o})"),
         _ => name.to_string(),

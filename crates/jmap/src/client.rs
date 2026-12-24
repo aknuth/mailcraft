@@ -7,7 +7,10 @@ use super::*;
 /// A signed-in JMAP session.
 pub struct Client<H> {
     pub(super) http: H,
+    /// The `Authorization` header's value; empty, none is sent ([`Client::connect_as`]).
     pub(super) auth: String,
+    /// Who the session says is signed in (its `username`; empty when it doesn't say).
+    pub(super) username: String,
     pub(super) api: String,
     pub(super) download: String,
     pub(super) upload: String,
@@ -63,8 +66,15 @@ impl<H: Http> Client<H> {
         } else {
             format!("Basic {}", mailcraft_model::base64::encode(format!("{user}:{secret}").as_bytes()))
         };
+        Self::connect_as(http, url, auth).await
+    }
+
+    /// [`Client::connect`] with the `Authorization` header's value `auth`: empty, none is sent,
+    /// the HTTP client carrying the sign-in instead (the browser's cookies for a site that signs
+    /// people in itself, issue #457).
+    pub async fn connect_as(http: H, url: &str, auth: String) -> Result<Client<H>> {
         let session = session_url(url);
-        let resp = http.send(Request::get(&session, 1 << 20).header("Authorization", &auth).header("Accept", "application/json")).await?;
+        let resp = http.send(Request::get(&session, 1 << 20).authorized(&auth).header("Accept", "application/json")).await?;
         check(&resp)?;
         let v = json_body(&resp)?;
         let caps = v.get("capabilities").cloned().unwrap_or(Value::Null);
@@ -86,25 +96,47 @@ impl<H: Http> Client<H> {
             Ok(u.full())
         };
         let max_get = caps.get(CORE).and_then(|c| c.get("maxObjectsInGet")).and_then(Value::as_u64).unwrap_or(500);
+        // The sign-in goes with every request to these: only to the site of the address the
+        // session was asked at, whatever the session names.
+        let bound = |key: &str, url: String| -> Result<String> {
+            let host = Url::parse(&url)?.host;
+            if auth.is_empty() || bound_to(&base.host, &host, key == "downloadUrl") {
+                return Ok(url);
+            }
+            Err(Error::Protocol(format!("the JMAP server names {host} for its {key}, another site's: MailCraft won't send the password there")))
+        };
+        let events = v.get("eventSourceUrl").and_then(Value::as_str).and_then(|t| template_url(&base, t).ok());
         Ok(Client {
-            api: resolve("apiUrl")?,
+            api: bound("apiUrl", resolve("apiUrl")?)?,
             // Templates keep their braces: resolve only the part before them.
-            download: template_url(&base, str_at(&v, "downloadUrl")?)?,
-            upload: template_url(&base, str_at(&v, "uploadUrl")?)?,
-            events: v.get("eventSourceUrl").and_then(Value::as_str).and_then(|t| template_url(&base, t).ok()),
+            download: bound("downloadUrl", template_url(&base, str_at(&v, "downloadUrl")?)?)?,
+            upload: bound("uploadUrl", template_url(&base, str_at(&v, "uploadUrl")?)?)?,
+            // Push is worth no password: on another site, changes are asked for instead.
+            events: events.and_then(|e| bound("eventSourceUrl", e).ok()),
             account: account.to_string(),
             submission: caps.get(SUBMISSION).is_some(),
             quota: caps.get(QUOTA).is_some(),
             vacation: caps.get(VACATION).is_some(),
             max_get: usize::try_from(max_get).unwrap_or(500).clamp(1, 1000),
+            username: v.get("username").and_then(Value::as_str).map(|u| u.chars().take(320).collect()).unwrap_or_default(),
             auth,
             http,
         })
     }
 
-    /// The `Authorization` header value every request carries.
+    /// The `Authorization` header value every request carries (empty: none).
     pub fn authorization(&self) -> &str {
         &self.auth
+    }
+
+    /// Who the session says is signed in (empty when it doesn't say).
+    pub fn username(&self) -> &str {
+        &self.username
+    }
+
+    /// The HTTP client the session's requests go through.
+    pub fn http(&self) -> &H {
+        &self.http
     }
 
     /// Carry a new OAuth access token from now on (the old one ran out).
@@ -124,11 +156,7 @@ impl<H: Http> Client<H> {
         let bytes = serde_json::to_vec(&body).map_err(|e| Error::Protocol(e.to_string()))?;
         let resp = self
             .http
-            .send(
-                Request::post(&self.api, "application/json", bytes, MAX_JSON)
-                    .header("Authorization", &self.auth)
-                    .header("Accept", "application/json"),
-            )
+            .send(Request::post(&self.api, "application/json", bytes, MAX_JSON).authorized(&self.auth).header("Accept", "application/json"))
             .await?;
         check(&resp)?;
         let v = json_body(&resp)?;
@@ -236,14 +264,14 @@ impl<H: Http> Client<H> {
 
     pub async fn download(&self, blob: &str) -> Result<Vec<u8>> {
         let url = expand(&self.download, &[("accountId", &self.account), ("blobId", blob), ("type", "message/rfc822"), ("name", "message.eml")]);
-        let resp = self.http.send(Request::get(&url, MAX_BLOB).header("Authorization", &self.auth)).await?;
+        let resp = self.http.send(Request::get(&url, MAX_BLOB).authorized(&self.auth)).await?;
         check(&resp)?;
         Ok(resp.body)
     }
 
     pub async fn upload(&self, raw: &[u8]) -> Result<String> {
         let url = expand(&self.upload, &[("accountId", &self.account)]);
-        let resp = self.http.send(Request::post(&url, "message/rfc822", raw.to_vec(), 1 << 20).header("Authorization", &self.auth)).await?;
+        let resp = self.http.send(Request::post(&url, "message/rfc822", raw.to_vec(), 1 << 20).authorized(&self.auth)).await?;
         check(&resp)?;
         let v = json_body(&resp)?;
         Ok(str_at(&v, "blobId")?.to_string())
@@ -267,6 +295,43 @@ impl<H: Http> Client<H> {
             .and_then(Value::as_str)
             .map(str::to_string)
             .ok_or_else(|| Error::Protocol("JMAP: the import made no message".into()))
+    }
+
+    /// Add a message from its source as another one is (issue #392): in its mailboxes, with its
+    /// keywords and when it came (`receivedAt`, RFC 8621 §4.8). Its id; with a server that keeps
+    /// one message of each (`alreadyExists`), the one it has.
+    pub(super) async fn import_as(&self, raw: &[u8], like: &Value) -> Result<String> {
+        let blob = self.upload(raw).await?;
+        let mut email = Map::new();
+        email.insert("blobId".into(), Value::String(blob));
+        for k in ["mailboxIds", "keywords", "receivedAt"] {
+            if let Some(v) = like.get(k).filter(|v| !v.is_null()) {
+                email.insert(k.into(), v.clone());
+            }
+        }
+        let r = self.mail(vec![("Email/import", json!({"accountId": self.account, "emails": {"m": email}}))]).await?;
+        let first = r.first();
+        if let Some(id) = first.and_then(|v| v.get("notCreated")).and_then(|n| n.get("m")).and_then(|e| e.get("existingId")).and_then(Value::as_str) {
+            return Ok(id.to_string());
+        }
+        set_error(first, "notCreated")?;
+        first
+            .and_then(|v| v.get("created"))
+            .and_then(|c| c.get("m"))
+            .and_then(|m| m.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| Error::Protocol("JMAP: the import made no message".into()))
+    }
+
+    /// These messages' `properties` (`Email/get`); those the server hasn't left out.
+    pub(super) async fn emails(&self, ids: &[String], properties: &[&str]) -> Result<Vec<Value>> {
+        let mut out = Vec::new();
+        for chunk in ids.chunks(self.get_chunk()) {
+            let r = self.mail(vec![("Email/get", json!({"accountId": self.account, "ids": chunk, "properties": properties}))]).await?;
+            out.extend(list(r.first(), "list").iter().cloned());
+        }
+        Ok(out)
     }
 
     /// Update and destroy messages (`Email/set`).
@@ -374,34 +439,38 @@ impl<H: Http> Client<H> {
         if !self.vacation {
             return Err(Error::No("this server doesn't offer automatic replies".into()));
         }
+        Ok(vacation_of(&self.vacation_response().await?))
+    }
+
+    /// The server's `VacationResponse` singleton, as it has it.
+    async fn vacation_response(&self) -> Result<Value> {
         let r = self.call(&[CORE, VACATION], vec![("VacationResponse/get", json!({"accountId": self.account, "ids": ["singleton"]}))]).await?;
-        let v = list(r.first(), "list").first().cloned().unwrap_or(Value::Null);
-        let day =
-            |k: &str| v.get(k).and_then(Value::as_str).and_then(|d| d.get(..10)).filter(|d| mailcraft_model::job::is_day(d)).map(str::to_string);
-        Ok(mailcraft_model::job::Vacation {
-            enabled: v.get("isEnabled").and_then(Value::as_bool).unwrap_or(false),
-            subject: v.get("subject").and_then(Value::as_str).unwrap_or_default().to_string(),
-            text: v.get("textBody").and_then(Value::as_str).unwrap_or_default().to_string(),
-            from: day("fromDate"),
-            until: day("toDate"),
-            ..Default::default()
-        })
+        Ok(list(r.first(), "list").first().cloned().unwrap_or(Value::Null))
     }
 
     pub async fn set_vacation(&self, v: &mailcraft_model::job::Vacation) -> Result<()> {
         if !self.vacation {
             return Err(Error::No("this server doesn't offer automatic replies".into()));
         }
-        // Dates are whole days: from the start of the first to the end of the last.
-        let from = v.from.as_ref().map(|d| format!("{d}T00:00:00Z"));
-        let to = v.until.as_ref().map(|d| format!("{d}T23:59:59Z"));
-        let patch = json!({
+        // To the second when the moments are known (issue #330), else whole days: from the start
+        // of the first to the end of the last.
+        let bound = |exact: &Option<String>, day: &Option<String>, at: &str| match exact.as_deref().and_then(mailcraft_model::job::moment) {
+            Some(t) => Some(mailcraft_model::dates::utc_stamp(t)),
+            None => day.as_deref().filter(|d| mailcraft_model::job::is_day(d)).map(|d| format!("{d}T{at}Z")),
+        };
+        let mut patch = json!({
             "isEnabled": v.enabled,
             "subject": if v.subject.trim().is_empty() { Value::Null } else { Value::String(v.subject.clone()) },
-            "textBody": v.text,
-            "fromDate": from,
-            "toDate": to,
+            "fromDate": bound(&v.starts, &v.from, "00:00:00"),
+            "toDate": bound(&v.ends, &v.until, "23:59:59"),
         });
+        // Its words changed: the text alone, so a formatted copy of the old words isn't sent
+        // instead. Unchanged, the server's are left as they are, formatting and all (issue #330).
+        let now = vacation_of(&self.vacation_response().await?);
+        if now.text.trim() != v.text.trim() {
+            patch["textBody"] = json!(v.text);
+            patch["htmlBody"] = Value::Null;
+        }
         let r =
             self.call(&[CORE, VACATION], vec![("VacationResponse/set", json!({"accountId": self.account, "update": {"singleton": patch}}))]).await?;
         set_error(r.first(), "notUpdated")
@@ -436,6 +505,17 @@ impl<H: Http> Client<H> {
         }
         Err(Error::No("the folder's mail didn't all get marked read".into()))
     }
+}
+
+/// Sites whose JMAP servers hand out downloads from a site of their own: (the session's, its
+/// downloads').
+const DOWNLOAD_SITES: [(&str, &str); 1] = [("fastmail.com", "fastmailusercontent.com")];
+
+/// Whether an endpoint at `host` is the session's (asked at `session`): on its site, or for a
+/// `download`, its provider's download site.
+pub(super) fn bound_to(session: &str, host: &str, download: bool) -> bool {
+    use mailcraft_model::site::same_site;
+    same_site(session, host) || (download && DOWNLOAD_SITES.iter().any(|(s, d)| same_site(session, s) && same_site(host, d)))
 }
 
 /// A download or upload template resolved against the session URL, braces intact.
@@ -477,5 +557,30 @@ impl<H: Http> Client<H> {
             );
         }
         Ok(out)
+    }
+}
+
+/// The automatic replies a `VacationResponse` holds: its moments to the second (issue #330), its
+/// text (the words of its HTML when it has no text), and whether it's formatted.
+fn vacation_of(v: &Value) -> mailcraft_model::job::Vacation {
+    let at = |k: &str| v.get(k).and_then(Value::as_str).and_then(crate::utc_date);
+    let (start, end) = (at("fromDate"), at("toDate"));
+    let day = |t: i64| mailcraft_model::dates::day_string(t.div_euclid(86_400));
+    let html = v.get("htmlBody").and_then(Value::as_str).filter(|h| !h.trim().is_empty());
+    // An empty text beside the HTML is none (the reply showed blank).
+    let text = match v.get("textBody").and_then(Value::as_str).filter(|t| !t.trim().is_empty() || html.is_none()) {
+        Some(t) => t.to_string(),
+        None => html.map(|h| mailcraft_mime::html_to_text(h).trim().to_string()).unwrap_or_default(),
+    };
+    mailcraft_model::job::Vacation {
+        enabled: v.get("isEnabled").and_then(Value::as_bool).unwrap_or(false),
+        subject: v.get("subject").and_then(Value::as_str).unwrap_or_default().to_string(),
+        text,
+        from: start.map(day),
+        until: end.map(day),
+        starts: start.map(mailcraft_model::dates::utc_stamp),
+        ends: end.map(mailcraft_model::dates::utc_stamp),
+        formatted: html.is_some(),
+        ..Default::default()
     }
 }

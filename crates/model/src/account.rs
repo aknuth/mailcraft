@@ -8,6 +8,29 @@ use super::*;
 
 pub mod signature;
 
+/// How an address's servers are looked for (issue #245: an organisation can turn each way off,
+/// and name its own autoconfig file, asked first). Every way, by default.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscoverRules {
+    /// An autoconfig file's https address, asked before anything else.
+    #[serde(default)]
+    pub autoconfig: Option<String>,
+    /// The domain's own autoconfig files.
+    pub domain: bool,
+    /// Thunderbird's provider database.
+    pub thunderbird: bool,
+    /// The domain's mail exchanger, to find its provider (and that provider's own file).
+    pub mx: bool,
+    /// DNS service records.
+    pub dns: bool,
+}
+
+impl Default for DiscoverRules {
+    fn default() -> Self {
+        DiscoverRules { autoconfig: None, domain: true, thunderbird: true, mx: true, dns: true }
+    }
+}
+
 /// How a connection to a server is secured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -176,6 +199,12 @@ pub struct AccountConfig {
     /// additional mailboxes"); those the server maps to it open by themselves.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_mailboxes: Vec<String>,
+    /// The folder its IMAP server keeps the others in (issue #353, Outlook's Root folder path):
+    /// `INBOX` on cPanel's and Courier's servers, whose Sent is `INBOX.Sent`. The folders under
+    /// it are shown at the top, beside the Inbox, and a new top folder goes in it. `None`: INBOX
+    /// when every folder is under it ([`crate::inbox_root`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_folder: Option<String>,
     /// Online only (issue #4): none of the account's mail is kept on this computer. Its folders,
     /// messages, changes waiting for the server and Outbox are held in memory while MailCraft
     /// runs, and a message is downloaded when it's opened. Not for POP, whose mail has no other
@@ -191,6 +220,10 @@ pub struct AccountConfig {
     /// does, and so does sending, or opening a message not downloaded yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub check_by_hand: bool,
+    /// Its new messages, replies and forwards start asking for a read receipt (issue #418),
+    /// which each can still turn off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_receipt: bool,
     /// Calendars and contacts given by hand (issue #7), for a server MailCraft can't find from the
     /// address on its own, or one that wants a password of its own (an app password).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +244,30 @@ pub struct AccountConfig {
     /// limited as [`Self::trusted_certificates`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusted_authorities: Vec<String>,
+    /// The person's details for their organisation's signature (issue #245): `name`, `title`,
+    /// `department`, `phone`, `mobile`, `office`, `company`, as they gave them or their
+    /// organisation's directory did.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub details: std::collections::BTreeMap<String, String>,
+    /// The organisation's signature template last put in (its text, then its HTML): put in again
+    /// only when the organisation's changes, so one the person changed or removed stays so.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub org_signature: String,
+}
+
+/// Where an account's mail comes in from ([`AccountConfig::incoming_server`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncomingServer<'a> {
+    /// Microsoft Graph, at this address.
+    Graph(&'a str),
+    /// A POP3 server.
+    Pop(&'a ServerConfig),
+    /// Exchange Web Services, at this address (or found with Autodiscover).
+    Ews(&'a str),
+    /// A JMAP session, at this address.
+    Jmap(&'a str),
+    /// An IMAP server.
+    Imap(&'a ServerConfig),
 }
 
 impl AccountConfig {
@@ -241,6 +298,11 @@ impl AccountConfig {
             signature_html: _,
             signature_code: _,
             identities: _,
+            details: _,
+            org_signature: _,
+            read_receipt: _,
+            // Where its folders are shown, and new ones made: the folders listed are the same.
+            root_folder: _,
             email,
             username,
             imap,
@@ -355,6 +417,12 @@ pub const MICROSOFT_NO_PASSWORDS: &str = "Microsoft doesn't accept passwords fro
 /// helps (signing in again, or Microsoft Graph).
 pub const MICROSOFT_IMAP_CLOSED: &str = "Microsoft signed you in, but its mail server won't open this mailbox over IMAP";
 
+/// Why mail from an account signed in with Microsoft wasn't sent: its organisation has turned
+/// off signing in to send over SMTP (Microsoft's "SmtpClientAuthentication is disabled", issue
+/// #403). The error starts with this, Microsoft's own words after it, so the window can offer
+/// Microsoft Graph, which sends without SMTP.
+pub const MICROSOFT_SMTP_CLOSED: &str = "Microsoft won't take mail to send from this account over SMTP: its organisation has turned that off";
+
 /// Where Google's mail servers' app passwords are made.
 pub const GOOGLE_APP_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 
@@ -362,6 +430,16 @@ pub const GOOGLE_APP_PASSWORDS: &str = "https://myaccount.google.com/apppassword
 /// #164): the account's own password isn't taken from mail apps while 2-Step Verification is on.
 /// Said in place of Google's English text, so it can be translated.
 pub const GOOGLE_APP_PASSWORD_NEEDED: &str = "Google doesn't let mail apps sign in with your Google password while 2-Step Verification is on. Make an app password at https://myaccount.google.com/apppasswords and enter it here instead.";
+
+/// Why a shared mailbox added to an Exchange or Microsoft 365 account didn't open, said in
+/// Account settings in these words so it can be translated: nothing of it came back.
+pub const SHARED_MAILBOX_EMPTY: &str = "none of its folders could be opened: ask for Full Access to it";
+/// … Exchange refused it for want of rights (`ErrorAccessDenied`).
+pub const SHARED_MAILBOX_DENIED: &str = "you don't have access to it: ask for Full Access to it";
+/// … Microsoft 365 refused it: the sign-in may not have approved reading other people's
+/// mailboxes, or there's no Full Access on it.
+pub const SHARED_MAILBOX_REFUSED: &str =
+    "Microsoft refuses this mailbox: sign in again to approve reading the mailboxes you have access to, or ask for Full Access on it";
 
 /// Google's refusal of an account's own password where an app password is needed: IMAP's
 /// `[ALERT] Application-specific password required: https://support.google.com/…`, SMTP's
@@ -440,15 +518,64 @@ impl AccountConfig {
         self.is_local() && self.dav.as_ref().is_some_and(|d| !d.caldav.trim().is_empty() || !d.carddav.trim().is_empty())
     }
 
+    /// Whether `other` is this account added again: the same address, and both with mail, or
+    /// both calendars and contacts only at the same server. An Apple ID may be the address of a
+    /// mail account here already (issue #366): its iCloud calendars are another account.
+    pub fn is_same_account(&self, other: &AccountConfig) -> bool {
+        if !self.email.trim().eq_ignore_ascii_case(other.email.trim()) {
+            return false;
+        }
+        let server = |c: &AccountConfig| {
+            c.dav.as_ref().map(|d| (d.caldav.trim().trim_end_matches('/').to_lowercase(), d.carddav.trim().trim_end_matches('/').to_lowercase()))
+        };
+        match (self.is_calendar_only(), other.is_calendar_only()) {
+            (false, false) => true,
+            (true, true) => server(self) == server(other),
+            _ => false,
+        }
+    }
+
     /// Whether it has a server to connect to: its mail's, or a calendar-only account's.
     pub fn has_server(&self) -> bool {
         !self.is_local() || self.is_calendar_only()
+    }
+
+    /// Whether its mail is on an IMAP server (not downloaded with POP, nor reached through a web
+    /// API, nor on this computer alone): its rules may run there, through Sieve (issue #243).
+    pub fn is_imap(&self) -> bool {
+        !self.is_local() && !self.is_api() && self.pop.is_none()
     }
 
     /// Whether the account works through a web API (JMAP, Graph or EWS) rather than IMAP and
     /// SMTP.
     pub fn is_api(&self) -> bool {
         self.jmap.is_some() || self.graph.is_some() || self.ews.is_some()
+    }
+
+    /// The server its mail comes in from, as it connects and as its settings are checked: the
+    /// one choice both make, and what's said of it (found in the thirteenth review: an agent's
+    /// question named a JMAP address set on a POP account, as it chose JMAP first, while the
+    /// check signed in to the POP server, as it chose POP first).
+    pub fn incoming_server(&self) -> IncomingServer<'_> {
+        if let Some(url) = &self.graph {
+            IncomingServer::Graph(url)
+        } else if let Some(pop) = &self.pop {
+            IncomingServer::Pop(pop)
+        } else if let Some(url) = &self.ews {
+            IncomingServer::Ews(url)
+        } else if let Some(url) = &self.jmap {
+            IncomingServer::Jmap(url)
+        } else {
+            IncomingServer::Imap(&self.imap)
+        }
+    }
+
+    /// Whether it has a part in Send / Receive as Outlook's window shows it: a POP or IMAP
+    /// account, and an Exchange (EWS) one, whose folders are read one by one as an IMAP
+    /// account's are (issue #231: the window said nothing was going on while it was). Not a
+    /// JMAP or Microsoft Graph one, nor one with calendars alone.
+    pub fn sends_and_receives(&self) -> bool {
+        !self.is_calendar_only() && (self.ews.is_some() || !self.is_api())
     }
 }
 

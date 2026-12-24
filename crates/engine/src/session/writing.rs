@@ -4,21 +4,38 @@ use mailcraft_model::lookalike;
 
 use super::*;
 
+mod autosave;
+mod bodies;
+mod check_names;
 mod drafts;
+mod groups;
 mod keeping;
 mod outbox;
 mod quote;
 mod reactions;
 mod reopen;
+mod replies;
 mod sending;
 mod signatures;
+mod tables;
+mod templates;
 mod undo_send;
+pub use autosave::{AutoSave, SAVE_DRAFTS_MAX};
 pub use drafts::Drafted;
 pub(crate) use drafts::DraftedMemo;
+pub use groups::RecipientGroups;
+pub use outbox::OutboxGoing;
+#[cfg(test)]
+pub(crate) use outbox::ROWS_READ;
 pub use quote::Quote;
 pub use reactions::Reactions;
+pub(crate) use replies::ReplyHead;
 pub use sending::SendBlock;
 pub use signatures::signature_parts;
+#[cfg(test)]
+pub(crate) use templates::{TEMPLATE_TEXT_MAX, TEMPLATES_MAX};
+pub use templates::{TEMPLATE_TITLE_MAX, Template};
+pub(crate) use templates::{TEMPLATES_DOC, sound_templates};
 pub use undo_send::{UNDO_SEND_MAX, UndoHold};
 
 /// From this many people (counted as [`SendCheck::Exposed`] says), sending to all of them in To
@@ -36,15 +53,9 @@ pub enum SendCheck {
     /// other (each organisation outside the sender's own counted once, each address at a big mail
     /// service on its own).
     Exposed { count: usize },
-}
-
-/// What a reply or forward goes with ([`Session::reply_head`]).
-struct ReplyHead {
-    account: String,
-    from: String,
-    signature: Option<mailcraft_model::Signature>,
-    encrypted: bool,
-    scheme: Option<Scheme>,
+    /// Its text says something is attached (`word`, as
+    /// `mailcraft_model::messages::attachment_words` finds it), but nothing is (issue #406).
+    NoAttachment { word: String },
 }
 
 /// A message being written.
@@ -67,6 +78,10 @@ pub struct Compose {
     pub signature_code: String,
     #[serde(default)]
     pub signature_tag: String,
+    /// Tables pasted into it (issue #268), in the order they stand in its text
+    /// ([`Compose::table_places`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<mime::PastedTable>,
     pub to: String,
     pub cc: String,
     pub bcc: String,
@@ -96,6 +111,13 @@ pub struct Compose {
     /// messages when it was begun. Sent as HTML for it, even with nothing else formatted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Its text's size in points where none is set on it (issue #267), as the font is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u8>,
+    /// Sent as HTML with nothing in it formatted too (issue #305): messages were set to be
+    /// composed in HTML when it was begun.
+    #[serde(default)]
+    pub html: bool,
     /// The pictures placed in the text (each where a [`mime::rich::PICTURE`] stands).
     #[serde(default)]
     pub inline: Vec<mime::InlinePicture>,
@@ -120,6 +142,9 @@ pub struct Compose {
     /// The Replies to row is shown.
     #[serde(default)]
     pub show_reply_to: bool,
+    /// Flagged to follow up once sent (issue #297): its copy in Sent is flagged so, until a reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up: Option<SentFollowUp>,
     /// Signed, and encrypted to its recipients, as it's sent: with S/MIME or OpenPGP (`scheme`;
     /// `None`: whichever every recipient can receive), encryption following the recipients while
     /// `encrypt_auto` (the account's option, until the user chooses).
@@ -153,6 +178,32 @@ pub struct Compose {
     /// once the server has it ([`Session::draft_saved`]).
     #[serde(skip)]
     pub saved_as: Option<(u64, Option<Arc<Quote>>)>,
+    /// Opened from a message kept before (a draft, one waiting in the Outbox), not begun here:
+    /// what's in it may be the user's, never an AI agent's alone ([`Session::agents_own`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reopened: bool,
+    /// Saved to a server, and Drafts not listed since: the copy the list shows may be one its
+    /// save replaced, so the copy it has is found by its Message-ID instead (#327: saved again
+    /// at once, the copy the list still showed was replaced, and the newer one stayed too).
+    #[serde(skip)]
+    pub unlisted: bool,
+    /// When it was last saved as a draft, by the session's clock: said beside Save draft
+    /// (issue #327).
+    #[serde(skip)]
+    pub saved_at: Option<i64>,
+    /// Its saving on its own every few minutes (issue #327).
+    #[serde(skip)]
+    pub autosave: AutoSave,
+    /// To be encrypted, and its last version kept on this computer alone (`unsent.json`): the
+    /// server has no copy of it encrypted, as none could be made (GHSA-8cfv-w723-3rmf). Until one
+    /// is, or it's sent or thrown away.
+    #[serde(skip)]
+    pub unsealed_here: bool,
+    /// Its saves that were on the way when a newer version of it was refused for want of
+    /// encryption, and kept on this computer: done, they don't take it from there (found in
+    /// review: an older save said done took away the newer version kept).
+    #[serde(skip)]
+    pub refused_with: u32,
 }
 
 impl Compose {
@@ -162,23 +213,33 @@ impl Compose {
     /// shown and where it's written aren't the message. Encryption that follows the recipients
     /// on its own counts only once chosen.
     fn fingerprint(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
+        use std::hash::Hasher;
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&self.account, &self.from, &self.to, &self.cc, &self.bcc, &self.reply_to, &self.subject, &self.body).hash(&mut h);
-        (&self.signature, &self.signature_name, &self.signature_code).hash(&mut h);
-        (self.importance, self.read_receipt, self.plain, self.send_after, self.sign).hash(&mut h);
-        (!self.encrypt_auto).then_some(self.encrypt).hash(&mut h);
+        self.hash_written(&mut h, true);
+        h.finish()
+    }
+
+    /// What [`Compose::fingerprint`] is of, into `h`: the files' and pictures' bytes, or (not
+    /// `whole`) where they are and how many, which costs nothing each frame.
+    fn hash_written(&self, h: &mut impl std::hash::Hasher, whole: bool) {
+        use std::hash::Hash;
+        let bytes = |data: &Vec<u8>, h: &mut _| if whole { data.hash(h) } else { (data.as_ptr() as usize, data.len()).hash(h) };
+        (&self.account, &self.from, &self.to, &self.cc, &self.bcc, &self.reply_to, &self.subject, &self.body).hash(h);
+        (&self.signature, &self.signature_name, &self.signature_code, &self.tables).hash(h);
+        (self.importance, self.read_receipt, self.plain, self.send_after, self.sign, self.follow_up).hash(h);
+        (!self.encrypt_auto).then_some(self.encrypt).hash(h);
         // As the editor keeps them each frame (fitted to the text), and the scheme, by their form.
         let mut styles = self.styles.clone();
         styles.fit(&self.body);
-        serde_json::to_vec(&(&styles, &self.scheme)).unwrap_or_default().hash(&mut h);
+        serde_json::to_vec(&(&styles, &self.scheme)).unwrap_or_default().hash(h);
         for p in &self.inline {
-            (&p.cid, &p.name, &p.mime, &p.data).hash(&mut h);
+            (&p.cid, &p.name, &p.mime).hash(h);
+            bytes(&p.data, h);
         }
         for a in &self.attachments {
-            (&a.name, &a.mime, &a.data, &a.content_id).hash(&mut h);
+            (&a.name, &a.mime, &a.content_id).hash(h);
+            bytes(&a.data, h);
         }
-        h.finish()
     }
 
     /// Note the message as it was made: a reply or forward as MailCraft wrote it, a draft as it
@@ -187,87 +248,167 @@ impl Compose {
         self.made = Some(self.as_now());
     }
 
+    /// No copy of it is kept anywhere: what it was made or saved as is no longer something to
+    /// go back to, so all of it counts as written ([`Session::written`]).
+    pub(crate) fn kept_nowhere(&mut self) {
+        (self.made, self.saved_as, self.saved_at) = (None, None, None);
+    }
+
     /// What [`Compose::made`] notes of it.
-    fn as_now(&self) -> (u64, Option<Arc<Quote>>) {
+    pub(crate) fn as_now(&self) -> AsMade {
         (self.fingerprint(), self.quote.clone())
     }
 
     /// Whether nothing was changed since [`Compose::mark_made`].
     pub(crate) fn unchanged(&self) -> bool {
-        let Some((at, quote)) = &self.made else { return false };
+        self.made.as_ref().is_some_and(|was| self.same_as(was))
+    }
+
+    /// Whether it's as `was` notes it ([`Compose::as_now`]).
+    pub(crate) fn same_as(&self, (at, quote): &AsMade) -> bool {
         let same_quote = match (quote, &self.quote) {
             (Some(was), Some(now)) => Arc::ptr_eq(was, now),
             (was, now) => was.is_none() && now.is_none(),
         };
         same_quote && *at == self.fingerprint()
     }
+}
 
-    /// The text, HTML and pictures to send: formatted when the text uses formatting or has
-    /// pictures (and the message isn't set to plain text), else plain text alone; the original
-    /// of a reply kept as it came after it ([`Quote`]).
-    pub fn bodies(&self) -> (String, Option<String>, Vec<mime::InlinePicture>) {
-        self.with_quote(self.own_bodies())
+/// A message being written as it stood: its fingerprint and the original under it
+/// ([`Compose::as_now`]).
+pub(crate) type AsMade = (u64, Option<Arc<Quote>>);
+
+/// SHA-256 of what's hashed into it, where a 64-bit hash with a fixed key could be matched on
+/// purpose.
+#[derive(Default)]
+struct Digesting(sha2::Sha256);
+
+impl std::hash::Hasher for Digesting {
+    fn write(&mut self, bytes: &[u8]) {
+        use sha2::Digest as _;
+        self.0.update(bytes);
     }
-
-    /// [`Compose::bodies`] of the text alone.
-    fn own_bodies(&self) -> (String, Option<String>, Vec<mime::InlinePicture>) {
-        let mut styles = self.styles.clone();
-        styles.fit(&self.body);
-        let used = mime::rich::pictures(&self.body, &styles);
-        let pictures: Vec<mime::InlinePicture> = self.inline.iter().filter(|p| used.contains(&p.cid)).cloned().collect();
-        let text = mime::rich::to_text(&self.body, &styles);
-        if self.plain || (styles.is_plain() && pictures.is_empty() && self.font.is_none()) {
-            (text, None, Vec::new())
-        } else {
-            (text, Some(mime::rich::to_html_in(&self.body, &styles, self.font.as_deref())), pictures)
-        }
-    }
-
-    /// Set the text (and forget its formatting).
-    pub fn set_text(&mut self, text: String) {
-        self.styles = mime::rich::Styles::plain(&text);
-        self.body = text;
-    }
-
-    /// [`Compose::bodies`], with the signature's `code` in the HTML where the signature
-    /// stands (issue #11: a business card in columns, which the text can't hold), as long as it
-    /// stands there as it was put in; the text keeps the signature's text. Its pictures go with
-    /// it, under this message's own `cid:`s.
-    pub fn bodies_with(&self, code: &str) -> (String, Option<String>, Vec<mime::InlinePicture>) {
-        let (text, html, pictures) = self.own_bodies();
-        let at = self.signature_at().filter(|_| !self.plain && !code.trim().is_empty());
-        let Some(b) = at else { return self.with_quote((text, html, pictures)) };
-        let mut styles = self.styles.clone();
-        styles.fit(&self.body);
-        let start = self.body.get(..b).unwrap_or("").chars().count();
-        let end = start + self.signature.chars().count();
-        // `-- ` stays text, as above every signature; the code is its next line.
-        let (before, before_styles) = mime::rich::slice(&self.body, &styles, 0..start + "-- ".len());
-        let (after, after_styles) = mime::rich::slice(&self.body, &styles, end..self.body.chars().count());
-        let (code_html, code_pictures) = mime::signature_code_parts(code, &self.signature_code_tag());
-        let mut out = mime::rich::to_html_in(&before, &before_styles, self.font.as_deref());
-        // Marked, so a saved draft opened again has the code back as it was.
-        out.push_str(&format!("<div class=\"{}\">{code_html}</div>", mime::SIGNATURE_CLASS));
-        if !after.trim().is_empty() {
-            out.push_str(&mime::rich::to_html_in(&after, &after_styles, self.font.as_deref()));
-        }
-        let mut used = mime::rich::pictures(&before, &before_styles);
-        used.extend(mime::rich::pictures(&after, &after_styles));
-        let mut pictures: Vec<mime::InlinePicture> = pictures.into_iter().filter(|p| used.contains(&p.cid)).collect();
-        for p in code_pictures {
-            if !pictures.iter().any(|q| q.cid == p.cid) {
-                pictures.push(p);
-            }
-        }
-        self.with_quote((text, Some(out), pictures))
+    fn finish(&self) -> u64 {
+        0
     }
 }
 
+impl Digesting {
+    fn hex(self) -> String {
+        use sha2::Digest as _;
+        self.0.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+/// A message being written as it stood when the user was asked about it: a dialog over it is
+/// about that message as it was, and no other ([`Session::written_as`]).
+#[derive(Clone, Debug)]
+pub struct WrittenAs {
+    pub id: u64,
+    as_was: String,
+    /// Held, so that a change to it makes another.
+    quote: Option<Arc<Quote>>,
+    /// All of it, its files read through ([`Session::writing_digest`]), for a question about it
+    /// to be answered for nothing else ([`Session::still_wholly`]).
+    whole: Option<String>,
+}
+
 impl Session {
+    /// Whether message `c` is an AI agent's alone: begun by one, and unchanged since one last
+    /// changed it. Any other may hold what the user wrote, which an agent replaces or throws
+    /// away only when asked (found in review, GHSA-j6hp-9m89-5m2c: discarded, or emptied and
+    /// saved over its draft, with nothing to undo). One brought back is the user's: they sent
+    /// it or closed it, and may keep no other copy (found in the twenty-eighth review).
+    pub fn agents_own(&self, c: &Compose) -> bool {
+        !c.reopened && self.agents_wrote.iter().any(|(id, was)| *id == c.id && c.same_as(was))
+    }
+
+    /// As an AI agent's command begins: which messages being written are its own, and the
+    /// last id given before it ran ([`Session::note_agents_writing`]).
+    pub(crate) fn agents_writing_before(&self) -> (Vec<u64>, u64) {
+        (self.all_composes().filter(|c| self.agents_own(c)).map(|c| c.id).collect(), self.next_id)
+    }
+
+    /// What an AI agent's command leaves: the messages it began and those of its own it
+    /// changed, noted as they are now ([`Session::agents_own`]). Begun means made new while it
+    /// ran (an id given since `given`), never brought back: a message back from the Outbox or
+    /// a save that failed, and one opened from where it was kept, is `reopened`, whatever its id
+    /// (found in the twenty-first review: one taken back out of the Outbox counted
+    /// as the agent's, and was thrown away unasked).
+    pub(crate) fn note_agents_writing(&mut self, (own, given): (Vec<u64>, u64)) {
+        let begun = |c: &Compose| c.id > given && !c.reopened;
+        let wrote = self.all_composes().filter(|c| own.contains(&c.id) || begun(c)).map(|c| (c.id, c.as_now()));
+        self.agents_wrote = wrote.collect();
+    }
+
+    /// Whether an AI agent began message `id`, changed by the user since or not.
+    pub fn agents_began(&self, id: u64) -> bool {
+        self.agents_wrote.iter().any(|(began, _)| *began == id)
+    }
+
+    /// Message `id` as it's being written, by what it is: which it is, all that's written in it,
+    /// the original under it and whether it's being sent. `None` when it isn't being written.
+    pub fn writing_digest(&self, id: u64) -> Option<String> {
+        use std::hash::Hash;
+        let c = self.all_composes().find(|c| c.id == id)?;
+        let mut h = Digesting::default();
+        (c.id, c.sending).hash(&mut h);
+        c.hash_written(&mut h, true);
+        serde_json::to_vec(&c.quote).unwrap_or_default().hash(&mut h);
+        Some(h.hex())
+    }
+
+    /// Message `id` as it is now, for a dialog about it to close once it isn't
+    /// ([`Session::still_as`]). Looked at each frame: its files are told by where they are, not
+    /// read through.
+    pub fn written_as(&self, id: u64) -> Option<WrittenAs> {
+        use std::hash::Hash;
+        let c = self.all_composes().find(|c| c.id == id)?;
+        let mut h = Digesting::default();
+        c.sending.hash(&mut h);
+        c.hash_written(&mut h, false);
+        Some(WrittenAs { id, as_was: h.hex(), quote: c.quote.clone(), whole: None })
+    }
+
+    /// [`Session::written_as`], its files read through too: once, as a question about it opens.
+    pub fn written_wholly_as(&self, id: u64) -> Option<WrittenAs> {
+        self.written_as(id).map(|was| WrittenAs { whole: self.writing_digest(id), ..was })
+    }
+
+    /// Whether the message is as it was to its last byte, looked at once, as the question is
+    /// answered: each frame tells a file by where it is ([`Session::still_as`]), and another of
+    /// the same size may have been put there since (found in the twenty-eighth review).
+    pub fn still_wholly(&self, was: &WrittenAs) -> bool {
+        self.still_as(was) && was.whole.as_ref().is_none_or(|w| self.writing_digest(was.id).as_ref() == Some(w))
+    }
+
+    /// Whether the message is still being written, as it was.
+    pub fn still_as(&self, was: &WrittenAs) -> bool {
+        let same = |a: &Option<Arc<Quote>>, b: &Option<Arc<Quote>>| match (a, b) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        self.written_as(was.id).is_some_and(|now| now.as_was == was.as_was && same(&now.quote, &was.quote))
+    }
+
     pub(super) fn me(&self, account: &str) -> Vec<String> {
         let mut v: Vec<String> = self.accounts.iter().flat_map(|a| a.config.addresses()).map(str::to_string).collect();
         if let Some(a) = self.account(account) {
             v.push(a.config.username.clone());
+        }
+        v
+    }
+
+    /// The addresses an answer from `from` counts as one's own (`me`): all the accounts' and
+    /// the account's username, with `from` when it's a shared mailbox's of the account (it
+    /// isn't one of the accounts' addresses) — mail addressed to it isn't answered with it
+    /// among the people copied.
+    pub(super) fn me_replying(&self, account: &str, from: &str) -> Vec<String> {
+        let mut v = self.me(account);
+        if let Some(config) = self.account(account).map(|a| &a.config)
+            && config.has_shared(from)
+        {
+            v.push(config.shared(from).unwrap_or_default().to_string());
         }
         v
     }
@@ -294,14 +435,23 @@ impl Session {
     }
 
     /// Start writing `c`: the message being written, if any, is set aside in a window of its
-    /// own ([`Session::composes`]), never lost; one that's empty (nothing typed) goes.
+    /// own ([`Session::composes`]), never lost; one that's empty (nothing typed) goes. An AI
+    /// agent's never takes the user's place: theirs stays where it's written, empty or not, and
+    /// the agent's opens in a window of its own (found in the twenty-seventh review: the Send the
+    /// user pressed, or a dialog of theirs left open, sent the agent's).
     pub fn open_compose(&mut self, mut c: Compose) {
         self.smime_defaults(&mut c);
-        if let Some(mut old) = self.compose.take()
-            && (self.written(&old) || old.sending)
-        {
-            old.window = true;
-            self.composes.push(old);
+        let agents = self.for_agent.get();
+        if agents && self.main_window_taken(c.id) {
+            c.window = true;
+        }
+        if let Some(mut old) = self.compose.take() {
+            if agents && !self.agents_own(&old) {
+                self.composes.push(old);
+            } else if self.written(&old) || old.sending {
+                old.window = true;
+                self.composes.push(old);
+            }
         }
         self.compose = Some(c);
     }
@@ -370,7 +520,20 @@ impl Session {
         if c.sending && self.sent_away.len() < 64 {
             self.sent_away.push(c.clone());
         }
+        // Thrown away: what this computer kept of it goes too. One being sent goes once it's
+        // sent ([`Session::finish_sent`]).
+        if !c.sending {
+            self.drop_from_unsent(&c);
+            self.gone_for_good(|s| s.id == c.id);
+        }
         Some(c)
+    }
+
+    /// Message `id`, closed while it was being sent, didn't go: open again, to be sent or kept.
+    pub(super) fn open_sent_away(&mut self, id: u64) {
+        let Some(at) = self.sent_away.iter().position(|c| c.id == id) else { return };
+        let c = self.sent_away.remove(at);
+        self.open_compose(Compose { window: true, sending: false, ..c });
     }
 
     pub fn new_compose(&mut self, account: Option<&str>) -> Result<&mut Compose, CmdError> {
@@ -384,110 +547,16 @@ impl Session {
         let sig = self.signature_for(&account, &from, false);
         let id = self.fresh_id();
         let window = self.prefs.new_mail_window;
-        let font = self.prefs.compose_font.clone();
-        self.open_compose(Compose { id, account, from, window, font, ..Default::default() });
+        let (font, size, html) = (self.prefs.compose_font.clone(), self.prefs.compose_size, self.prefs.compose_html);
+        let read_receipt = self.read_receipt_from(&account);
+        self.open_compose(Compose { id, account, from, window, font, size, html, read_receipt, ..Default::default() });
         self.put_signature(sig.as_ref(), None)?;
         self.compose.as_mut().ok_or_else(|| CmdError::Failed("compose".into()))
     }
 
-    /// What an answer to message `key` (`parsed`, protected as `security` says) goes with:
-    /// the account and address it's from, their signature, and whether it's encrypted, how.
-    fn reply_head(&self, key: &MessageKey, security: Option<&Security>, parsed: &Parsed) -> ReplyHead {
-        let encrypted = security.is_some_and(|s| matches!(s.lock, Some(Lock::Open { .. }))) && self.can_protect(&key.account);
-        // Answered the way it came, when the account can.
-        let came_as = security.map(|s| if s.pgp { Scheme::Pgp } else { Scheme::Smime });
-        let scheme = came_as
-            .filter(|s| encrypted && if *s == Scheme::Pgp { self.pgp_key(&key.account).is_some() } else { self.identity(&key.account).is_some() });
-        // Answered from an account that can send (not the data file it's in).
-        let account = self.sending_account(key.account.clone());
-        // From the address it was sent to, when that's one of the account's others and not its
-        // own as well (issue #81): the answer comes from where the mail went.
-        let from = self.account(&account).filter(|_| account == key.account).map(|a| &a.config).and_then(|config| {
-            let sent_to = |email: &str| parsed.to.iter().chain(&parsed.cc).any(|t| t.email.eq_ignore_ascii_case(email));
-            // One's own mail, written from one of them, is followed up from it.
-            let own = config.identity(&parsed.from.email).map(|i| i.email.clone());
-            // Sent to none of its addresses (a list's mail, a hidden copy): from the one its new
-            // mail is written from (issue #88).
-            own.or_else(|| {
-                if sent_to(&config.email) {
-                    None
-                } else {
-                    config.identities.iter().find(|i| sent_to(&i.email)).map(|i| i.email.clone()).or_else(|| Some(config.new_mail_from().to_string()))
-                }
-            })
-        });
-        let from = from.unwrap_or_default();
-        let signature = self.signature_for(&account, &from, true);
-        ReplyHead { account, from, signature, encrypted, scheme }
-    }
-
-    pub fn reply_compose(&mut self, mode: ReplyMode) -> CmdResult {
-        let r = self.reading.clone().ok_or_else(|| CmdError::Disabled("open a message first".into()))?;
-        // The reply's own copy (the quote's pictures are put in it), the one shown left as it is.
-        let mut parsed = Arc::unwrap_or_clone(r.parsed.ok_or_else(|| CmdError::Disabled("the message is still downloading".into()))?);
-        // Forwarded, its files go with it: not before they've come.
-        if r.text_first && mode == ReplyMode::Forward {
-            return Err(CmdError::Failed(super::STILL_COMING.into()));
-        }
-        let ReplyHead { account, from, signature, encrypted, scheme } = self.reply_head(&r.key, r.security.as_ref(), &parsed);
-        let block = Self::signature_text(signature.as_ref());
-        let sig = block.strip_prefix(signatures::SIGNATURE_LINE).unwrap_or_default();
-        let raw = self.readable_raw(&r.key);
-        let original = parsed.clone();
-        // The pictures in the quoted message go with it (they showed as "[picture]", issue #10).
-        let (inline, quoted, given) = raw.as_deref().map(|raw| mime::quoted_pictures_given(&mut parsed, raw)).unwrap_or_default();
-        // Written in HTML, the original goes as it came, its columns and all (the editor's text
-        // has no tables), after who sent it to whom and when, which stay the text's.
-        let html = raw.as_deref().filter(|_| parsed.had_html).and_then(mime::html_body).unwrap_or_default();
-        let quote = Quote::of(r.key.clone(), original, &parsed, &given, &html).map(Arc::new);
-        let (d, styles) = if quote.is_some() {
-            mime::reply_head_doc(&parsed, mode, &self.me(&account), &self.clock, sig)
-        } else {
-            mime::reply_doc(&parsed, mode, &self.me(&account), &self.clock, sig)
-        };
-        let id = self.fresh_id();
-        let mut attachments = Vec::new();
-        if mode == ReplyMode::Forward
-            && let Some(raw) = &raw
-        {
-            // Pictures the quote shows go in it; any other, inline or not, as a file (a picture
-            // sent inline beside plain text was lost).
-            let wanted: Vec<usize> = parsed.attachments.iter().map(|a| a.index).filter(|i| !quoted.contains(i)).collect();
-            let mut outs: HashMap<usize, OutAttachment> = mime::attachments_out(raw, &wanted).into_iter().collect();
-            for a in parsed.attachments.iter().filter(|a| !quoted.contains(&a.index)) {
-                if let Some(out) = outs.remove(&a.index) {
-                    attachments.push(OutAttachment { name: a.name.clone(), ..out });
-                }
-            }
-        }
-        self.open_compose(Compose {
-            id,
-            account,
-            from,
-            signature: block.clone(),
-            to: addr::format_field(&d.to),
-            cc: addr::format_field(&d.cc),
-            subject: d.subject,
-            body: d.body,
-            styles,
-            in_reply_to: d.in_reply_to,
-            references: d.references,
-            attachments,
-            inline,
-            mode: Some(mode),
-            source: Some(r.key),
-            // An answer to encrypted mail quotes it: encrypted too, and signed, when it can be.
-            sign: encrypted,
-            encrypt: encrypted,
-            scheme,
-            window: self.prefs.reply_window,
-            quote,
-            font: self.prefs.compose_font.clone(),
-            ..Default::default()
-        });
-        self.style_signature(signature.as_ref());
-        self.made_now(id);
-        Ok(serde_json::json!({ "compose": id }))
+    /// Whether mail from `account` starts asking for a read receipt (issue #418).
+    pub(crate) fn read_receipt_from(&self, account: &str) -> bool {
+        self.account(account).is_some_and(|a| a.config.read_receipt)
     }
 
     /// Note message `id` as it was just made ([`Compose::mark_made`]).
@@ -495,50 +564,6 @@ impl Session {
         if let Some(c) = self.compose.iter_mut().chain(self.composes.iter_mut()).find(|c| c.id == id) {
             c.mark_made();
         }
-    }
-
-    /// Forward the open message as an attachment, as Outlook's More › Forward as Attachment: the
-    /// original goes along whole (an `.eml`), the new message holds only the signature.
-    pub fn forward_as_attachment(&mut self) -> CmdResult {
-        let r = self.reading.clone().ok_or_else(|| CmdError::Disabled("open a message first".into()))?;
-        let raw =
-            self.store.as_ref().and_then(|s| s.read_body(&r.key)).ok_or_else(|| CmdError::Disabled("the message is still downloading".into()))?;
-        let parsed = r.parsed.ok_or_else(|| CmdError::Disabled("the message is still downloading".into()))?;
-        // Its files go with it: not before they've come.
-        if r.text_first {
-            return Err(CmdError::Failed(super::STILL_COMING.into()));
-        }
-        // From the account it goes from (not the data file it's in), with its signature.
-        let ReplyHead { account, from, signature, encrypted, scheme } = self.reply_head(&r.key, r.security.as_ref(), &parsed);
-        // Who it's to and its subject as a forward's (its text left out: none goes).
-        let (d, _) = mime::reply_head_doc(&parsed, ReplyMode::Forward, &self.me(&account), &self.clock, "");
-        let subject = parsed.subject.trim();
-        let name = format!("{}.eml", if subject.is_empty() { "message" } else { subject });
-        let id = self.fresh_id();
-        let mut c = Compose {
-            id,
-            account,
-            from,
-            to: addr::format_field(&d.to),
-            cc: addr::format_field(&d.cc),
-            subject: d.subject,
-            in_reply_to: d.in_reply_to,
-            references: d.references,
-            attachments: vec![OutAttachment { name, mime: "message/rfc822".into(), data: raw, ..Default::default() }],
-            mode: Some(ReplyMode::Forward),
-            source: Some(r.key),
-            sign: encrypted,
-            encrypt: encrypted,
-            scheme,
-            window: self.prefs.reply_window,
-            font: self.prefs.compose_font.clone(),
-            ..Default::default()
-        };
-        c.set_text(String::new());
-        self.open_compose(c);
-        self.put_signature(signature.as_ref(), None)?;
-        self.made_now(id);
-        Ok(serde_json::json!({ "compose": id }))
     }
 
     /// `c` as it's written out: to be sent, or (`kept`) kept as a draft. Sent, every address must
@@ -579,6 +604,7 @@ impl Session {
             seven_bit: false,
             keep_bcc: kept,
             source,
+            follows_recipients: kept && self.to_nobody_yet(c),
         })
     }
 
@@ -628,27 +654,38 @@ impl Session {
         if people.len() >= EXPOSED_FROM {
             found.push(SendCheck::Exposed { count: people.len() });
         }
+        // Said in the writer's own text, above the signature and a reply's quote.
+        if self.prefs.attachment_reminder
+            && d.attachments.is_empty()
+            && !c.own_pictures()
+            && let Some(word) = mailcraft_model::messages::attachment_words::says_attached(c.body.get(..c.own_text_end()).unwrap_or(&c.body))
+        {
+            found.push(SendCheck::NoAttachment { word: word.to_string() });
+        }
         found
     }
 
     /// Everyone in To and Cc moved to Bcc, with the sender in To: each gets the message without
     /// seeing who else did.
     pub fn hide_recipients(&mut self) -> CmdResult {
+        let [to, cc, bcc] = self.recipients_hidden()?;
+        let c = self.composing_mut()?;
+        (c.to, c.cc, c.bcc, c.show_bcc) = (to, cc, bcc, true);
+        Ok(serde_json::json!({ "bcc": c.bcc }))
+    }
+
+    /// To, Cc and Bcc as [`Session::hide_recipients`] makes them.
+    fn recipients_hidden(&self) -> Result<[String; 3], CmdError> {
         let c = self.composing()?;
         // The address it's written from: the account's main one, put there for one of its
         // others, showed everyone the address the message wasn't to come from.
         let me = self.account(&c.account).map(|a| a.config.sender(&c.from).to_string()).unwrap_or_default();
-        let c = self.composing_mut()?;
         let moved: Vec<&str> = [c.to.as_str(), c.cc.as_str(), c.bcc.as_str()]
             .into_iter()
             .map(|f| f.trim().trim_end_matches(';').trim())
             .filter(|f| !f.is_empty())
             .collect();
-        c.bcc = moved.join("; ");
-        c.to = if me.is_empty() { String::new() } else { format!("{me}; ") };
-        c.cc.clear();
-        c.show_bcc = true;
-        Ok(serde_json::json!({ "bcc": c.bcc }))
+        Ok([if me.is_empty() { String::new() } else { format!("{me}; ") }, String::new(), moved.join("; ")])
     }
 
     /// Send the message being written. Unless `checked`, it's held when [`Session::send_checks`]
@@ -660,11 +697,61 @@ impl Session {
         }
         self.can_send(&c.account)?;
         let mut d = self.draft_of(&c, false)?;
+        // The organisation's disclaimer, as it's sent (issue #245).
+        if let Some(email) = self.account(&c.account).map(|a| a.config.email.clone()) {
+            self.add_disclaimer(&email, &mut d);
+        }
         if sending::no_recipient(&d) {
             return Err(CmdError::Params("add at least one recipient".into()));
         }
         if d.subject.is_empty() && !allow_empty_subject {
             return Err(CmdError::Params("the subject is empty (send with {\"allowEmptySubject\": true} to send anyway)".into()));
+        }
+        self.send_written(&c, d, checked)
+    }
+
+    /// The message being written as Send would send it, by what it is: the message
+    /// [`Session::send_compose`] builds (its disclaimer added), with who it goes from, when, and
+    /// how it's signed and encrypted; `None` with none being written. An agent's Send is allowed
+    /// for what it was when the user was asked (GHSA-j6hp-9m89-5m2c): built here, nothing of it
+    /// can be left out.
+    pub fn send_digest(&self) -> Option<String> {
+        use sha2::Digest as _;
+        let c = self.compose.as_ref()?;
+        // SHA-256 (found in review: a 64-bit hash with a fixed key), each part after its length.
+        let mut h = sha2::Sha256::new();
+        let mut part = |bytes: &[u8]| {
+            h.update((bytes.len() as u64).to_le_bytes());
+            h.update(bytes);
+        };
+        match self.draft_of(c, false) {
+            Ok(mut d) => {
+                if let Some(email) = self.account(&c.account).map(|a| a.config.email.clone()) {
+                    self.add_disclaimer(&email, &mut d);
+                }
+                // The files' and pictures' bytes as they are, the rest as JSON without them: as
+                // JSON, each byte is a number of up to four characters, a 25 MB file 100 MB
+                // written out on the window's thread, twice (found in review).
+                for a in &mut d.attachments {
+                    part(&std::mem::take(&mut a.data));
+                }
+                for p in &mut d.inline {
+                    part(&std::mem::take(&mut p.data));
+                }
+                part(&serde_json::to_vec(&d).unwrap_or_default());
+            }
+            Err(e) => part(e.to_string().as_bytes()),
+        }
+        let how = (c.id, &c.account, &c.from, c.send_after, c.sign, c.encrypt, c.encrypt_auto, format!("{:?}", c.scheme));
+        part(&serde_json::to_vec(&how).unwrap_or_default());
+        Some(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    }
+
+    /// `c`, written out as `d` (its disclaimer added), sent: held, unless `checked`, when
+    /// [`Session::send_checks`] finds anything.
+    pub(super) fn send_written(&mut self, c: &Compose, mut d: mime::Draft, checked: bool) -> CmdResult {
+        if sending::no_recipient(&d) {
+            return Err(CmdError::Params("add at least one recipient".into()));
         }
         // Where the photos were taken stays with the sender (the draft keeps them as attached).
         if !self.prefs.keep_photo_location {
@@ -675,7 +762,7 @@ impl Session {
             }
         }
         if !checked {
-            let found = self.send_checks(&c, &d);
+            let found = self.send_checks(c, &d);
             if !found.is_empty() {
                 return Ok(serde_json::json!({ "check": found }));
             }
@@ -684,16 +771,21 @@ impl Session {
         if c.sign || c.encrypt {
             d.seven_bit = true;
         }
-        let (raw, from) = self.compose_bytes(&c, &d)?;
+        let (raw, from) = self.compose_bytes(c, &d)?;
         // The account's OpenPGP key goes along, for answers to be encrypted (Autocrypt).
         let raw = self.with_autocrypt(&c.account, raw);
         let recipients = d.recipients();
-        if let Some(job) = self.protect_job(&c, &raw, &recipients, &from)? {
+        if let Some(job) = self.protect_job(c, &raw, &recipients, &from)? {
+            // What its answer is named by ([`Event::Protected`]).
+            let request = match &job {
+                Job::Protect { id, .. } | Job::Pgp { work: mailcraft_model::PgpWork::Protect { id, .. }, .. } => Some(*id),
+                _ => None,
+            };
             self.jobs.push(job);
             self.mark_sending(c.id);
-            return Ok(serde_json::json!({ "protecting": c.id }));
+            return Ok(serde_json::json!({ "protecting": c.id, "request": request }));
         }
-        self.deliver(&c, raw, from, recipients)
+        self.deliver(c, raw, from, recipients)
     }
 
     fn mark_sending(&mut self, id: u64) {
@@ -713,6 +805,11 @@ impl Session {
         // Delay Delivery, or Undo Send's wait: into the Outbox, sent once it's time (the app has
         // to be running then).
         let undo = self.undo_hold_until(c, local);
+        if !local {
+            self.note_sending(&c.account, &raw);
+        }
+        let goes = c.send_after.filter(|at| *at > self.clock.now && !local).unwrap_or(self.clock.now);
+        self.watch_for_reply(c, &raw, goes);
         if let Some(at) = c.send_after.filter(|at| *at > self.clock.now && !local).or(undo) {
             let item = OutboxItem {
                 id: c.id,
@@ -741,6 +838,7 @@ impl Session {
             // Not kept in Sent: the message stays open, its draft too.
             if let Some(folder) = &sent_folder {
                 self.file_locally(&c.account, folder, &raw, true)?;
+                self.follow_up_folder_changed(&c.account, folder);
             }
             self.finish_sent(c, true, "Message sent".into());
             return Ok(serde_json::json!({ "sent": c.id, "local": true }));
@@ -775,9 +873,13 @@ impl Session {
                 self.save_pending_marks();
             }
         }
-        if let Some(draft) = self.saved_copy(c) {
+        if let Some(draft) = self.listed_copy(c) {
             self.apply_op(&draft.account.clone(), Op::Expunge { keys: vec![draft] });
         }
+        // Its draft's follow-up went with it, and so did what this computer kept of it.
+        self.forget_draft_follow_up(&c.draft_id);
+        self.drop_from_unsent(c);
+        self.gone_for_good(|s| s.id == c.id);
         if self.compose.as_ref().is_some_and(|x| x.id == c.id) {
             self.compose = None;
         }

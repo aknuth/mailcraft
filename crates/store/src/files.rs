@@ -85,11 +85,17 @@ const REFUSED_FOR: std::time::Duration = std::time::Duration::from_millis(500);
 /// "access denied" (os error 5; for up to a tenth of a second, measured): callers took that for
 /// a disk that fails (the changes waiting read by the worker as none, and not put back on a
 /// folder it had just synced). It's read again, a few milliseconds apart, for half a second at
-/// most: a file that stays refused (its permissions) is still an error.
+/// most: a file that stays refused (its permissions) is still an error. One not found is looked
+/// for again with no rename under way here ([`atomic::with_none_renaming`]): as it's replaced it
+/// is nowhere for a moment, and a file that isn't there reads as an empty one.
 #[cfg(windows)]
-fn read_settled(p: &Path) -> io::Result<Vec<u8>> {
+pub(super) fn read_settled(p: &Path) -> io::Result<Vec<u8>> {
     let began = std::time::Instant::now();
-    read_again(|| fs::read(p), || began.elapsed() < REFUSED_FOR, || std::thread::sleep(std::time::Duration::from_millis(5)))
+    let read = || match fs::read(p) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => atomic::with_none_renaming(|| fs::read(p)),
+        read => read,
+    };
+    read_again(read, || began.elapsed() < REFUSED_FOR, || std::thread::sleep(std::time::Duration::from_millis(5)))
 }
 
 /// `read`, again after each `wait` while it's refused ("access denied") and `still` says to go on.
@@ -107,7 +113,7 @@ fn read_again(mut read: impl FnMut() -> io::Result<Vec<u8>>, mut still: impl FnM
 /// doesn't refuse a read there, so "access denied" is the file's permissions, an error at once
 /// (and in the browser there's no clock to wait by).
 #[cfg(not(windows))]
-fn read_settled(p: &Path) -> io::Result<Vec<u8>> {
+pub(super) fn read_settled(p: &Path) -> io::Result<Vec<u8>> {
     fs::read(p)
 }
 
@@ -148,6 +154,20 @@ impl Files {
             let mut g = changed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(set) = g.as_mut() {
                 set.extend(paths.into_iter().map(Path::to_path_buf));
+            }
+        }
+    }
+
+    /// How long the file at `p` is, without reading it (in a data file, without holding it whole).
+    pub(super) fn len(&self, p: &Path) -> io::Result<u64> {
+        match self {
+            Files::Disk => std::fs::metadata(p).map(|m| m.len()),
+            #[cfg(not(target_arch = "wasm32"))]
+            Files::Packed(x) => x.len(p),
+            Files::Memory(m, _) => Files::with(m, |m| m.get(p).map(|b| b.len() as u64).ok_or_else(not_found)),
+            Files::Failing(f) => {
+                Faults::check(&f.reads, p)?;
+                f.files.len(p)
             }
         }
     }
@@ -516,6 +536,10 @@ impl Routed {
 
     pub(super) fn read(&self, p: &Path) -> io::Result<Vec<u8>> {
         self.at(p).read(p)
+    }
+
+    pub(super) fn len(&self, p: &Path) -> io::Result<u64> {
+        self.at(p).len(p)
     }
 
     pub(super) fn write(&self, p: &Path, bytes: &[u8]) -> Result<()> {

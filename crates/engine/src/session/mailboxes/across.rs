@@ -38,6 +38,9 @@ pub(crate) struct Transfer {
     at: i64,
     /// Its Message-ID: put into an Inbox, it didn't arrive there.
     message_id: String,
+    /// Asked for in its own window, which closes once it's gone (found in GHSA-j6hp-9m89-5m2c's
+    /// thirtieth review: it stayed, with a message that wasn't there any more).
+    window: bool,
 }
 
 impl Session {
@@ -53,6 +56,24 @@ impl Session {
         if sel.is_empty() {
             return Err(CmdError::Disabled("no message selected".into()));
         }
+        let next = if moved && self.takes_mail(account) { self.successor(&self.selection.clone()) } else { None };
+        let (done, filed) = self.transfer(sel, account, folder, moved)?;
+        if moved && filed > 0 {
+            self.after_removal(next);
+        }
+        Ok(done)
+    }
+
+    /// Move (`moved`) or copy `sel` into `folder` of `account`: what was done, and how many
+    /// were filed (and, moved, deleted where they were) at once. A rule's move into another
+    /// account's folder goes this way too.
+    pub(in crate::session) fn transfer(
+        &mut self,
+        sel: Vec<SharedSummary>,
+        account: &str,
+        folder: &str,
+        moved: bool,
+    ) -> Result<(Value, usize), CmdError> {
         if self.account(account).is_none() {
             return Err(CmdError::Params(format!("no account `{account}`")));
         }
@@ -102,6 +123,7 @@ impl Session {
                 sent: false,
                 at: now,
                 message_id: m.message_id.clone(),
+                window: self.window_acted_on() == Some(&m.key),
             };
             // Exchange's text first is MailCraft's, not the message's: its source is asked for.
             match self.body_raw(&m.key).filter(|raw| !mime::is_text_first(raw)) {
@@ -126,7 +148,6 @@ impl Session {
                 "More than {WAITING_MAX} of these messages aren't downloaded yet, too many to download at once: pick fewer of them."
             )));
         }
-        let next = if moved && here { self.successor(&self.selection.clone()) } else { None };
         let (done, sending) = (filed.len(), ready.len());
         if let Some(f) = filing {
             self.file_and_remove(account, folder, f, filed, moved)?;
@@ -152,19 +173,16 @@ impl Session {
         if missing > 0 {
             self.notice(format!("{missing} couldn't be {did}: {} never downloaded.", if missing == 1 { "it was" } else { "they were" }), true);
         }
-        if moved && done > 0 {
-            self.after_removal(next);
-        }
-        Ok(serde_json::json!({ did: done, "sending": sending, "waiting": asked, "failed": missing }))
+        Ok((serde_json::json!({ did: done, "sending": sending, "waiting": asked, "failed": missing }), done))
     }
 
     /// Hand `mail`, all for one folder on a server, to the network layer to be uploaded there.
     fn send_copies(&mut self, mail: Vec<Transfer>) {
         let Some(first) = mail.first() else { return };
         let (account, folder, moved) = (first.account.clone(), first.folder.clone(), first.moved);
-        // Put into an Inbox or Junk by hand, it didn't arrive there: no rules run on it (one
-        // filed it straight out again), nothing announced, as mail moved within an account.
-        if self.folder(&account, &folder).is_some_and(|f| matches!(f.role, FolderRole::Inbox | FolderRole::Junk)) {
+        // Put into an Inbox, Junk or Sent by hand, it didn't arrive (or go) there: no rules run on
+        // it (one filed it straight out again), nothing announced, as mail moved within an account.
+        if self.folder(&account, &folder).is_some_and(|f| matches!(f.role, FolderRole::Inbox | FolderRole::Junk | FolderRole::Sent)) {
             for t in mail.iter().filter(|t| !t.message_id.is_empty()) {
                 self.moved_in.insert((account.clone(), folder.clone(), t.message_id.clone()));
             }
@@ -225,6 +243,9 @@ impl Session {
             }
             let held = self.import_holds(&t.account).and_then(|()| if t.moved { self.import_holds(&t.key.account) } else { Ok(()) });
             let (account, folder, moved) = (t.account.clone(), t.folder.clone(), t.moved);
+            // Its window closes with it, as [`Session::copies_filed`]'s does (found in the
+            // thirty-first review: moved before it was downloaded, it stayed).
+            let window = t.window.then(|| t.key.clone());
             let kept = held.and_then(|()| {
                 let store = self.store.clone().ok_or_else(|| CmdError::Failed("there is nowhere to keep it".into()))?;
                 let mut filing = Filing::new(&store, &account, &folder).map_err(not_kept(&folder))?;
@@ -233,6 +254,11 @@ impl Session {
             });
             if let Err(e) = kept {
                 self.notice(e.to_string(), true);
+            }
+            if let Some(key) = window
+                && self.gone_from_folder(&key)
+            {
+                self.close_window(&key);
             }
         }
     }
@@ -261,7 +287,10 @@ impl Session {
         // Looked up by key (each answer was looked for in the whole list: 10,000 took 0.85 s).
         let answered: HashSet<&MessageKey> = done.iter().chain(failed.iter().map(|(k, _)| k)).collect();
         let done_count = done.len();
-        self.transfers.retain(|t| !(t.sent && t.account == account && t.folder == folder && answered.contains(&t.key)));
+        let ours = |t: &Transfer| t.sent && t.account == account && t.folder == folder;
+        let windows: Vec<MessageKey> =
+            self.transfers.iter().filter(|t| t.window && ours(t) && done.contains(&t.key)).map(|t| t.key.clone()).collect();
+        self.transfers.retain(|t| !(ours(t) && answered.contains(&t.key)));
         drop(answered);
         // Copies that couldn't be taken out where they were said so already: not "moved".
         let mut said = false;
@@ -272,6 +301,11 @@ impl Session {
             let open = self.selection.iter().any(|k| filed.contains(k));
             drop(filed);
             said = !self.remove_moved(done, folder);
+            for key in windows {
+                if self.gone_from_folder(&key) {
+                    self.close_window(&key);
+                }
+            }
             if open && !said {
                 self.after_removal(next);
             } else {

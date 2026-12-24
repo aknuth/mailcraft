@@ -12,6 +12,7 @@ use super::*;
 mod beside;
 mod follow_up;
 mod in_place;
+mod new_file;
 mod note;
 mod stopping;
 
@@ -411,6 +412,7 @@ impl Session {
             quota: None,
             vacation: VacationState::Unknown,
             server_rules: Default::default(),
+            shared_refused: Vec::new(),
         });
         self.save_accounts();
     }

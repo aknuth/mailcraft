@@ -12,8 +12,14 @@ impl Data {
             if self.unrouted(&folder) || self.refuses_folder(&folder) {
                 return vec![err(if self.unrouted(&folder) { "ErrorFolderNotFound" } else { "ErrorAccessDenied" })];
             }
-            let items: String =
-                self.pim.iter().filter(|p| p.folder == folder).map(|p| format!("<t:Item><t:ItemId Id=\"{}\"/></t:Item>", p.id)).collect();
+            // A series' changed occurrences aren't listed, as Exchange's listing (with no
+            // calendar view) gives the series alone: they're read by the ids it names.
+            let items: String = self
+                .pim
+                .iter()
+                .filter(|p| p.folder == folder && p.el.text_of("CalendarItemType") != Some("Exception"))
+                .map(|p| format!("<t:Item><t:ItemId Id=\"{}\"/></t:Item>", p.id))
+                .collect();
             return vec![ok(format!("<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items>{items}</t:Items></m:RootFolder>"))];
         }
         // A folder the mailbox hasn't (a Notes folder, say): as Exchange answers.
@@ -82,6 +88,13 @@ impl Data {
     pub(super) fn get_item(&self, op: &El) -> Vec<String> {
         let mime = op.find("IncludeMimeContent").is_some_and(|m| m.text == "true");
         let mut out = Vec::new();
+        // An occurrence named by its series and number.
+        for o in op.child("ItemIds").map(|i| i.children("OccurrenceItemId").collect::<Vec<_>>()).unwrap_or_default() {
+            out.push(match super::meetings::named(o) {
+                Some((master, n)) => self.get_occurrence(&master, n),
+                None => err("ErrorInvalidRequest"),
+            });
+        }
         for id in ids(op.child("ItemIds")) {
             if self.pim.iter().any(|p| p.id == id && self.unrouted(&p.folder)) {
                 out.push(err("ErrorItemNotFound"));
@@ -134,6 +147,11 @@ impl Data {
         let folder = op.child("SavedItemFolderId").and_then(|s| s.kids.first()).and_then(|f| self.folder_id(f)).unwrap_or_default();
         let mut out = Vec::new();
         for m in op.child("Items").map(|i| i.kids.clone()).unwrap_or_default() {
+            // An answer to a meeting: in no folder, sent as the operation says.
+            if matches!(m.name.as_str(), "AcceptItem" | "TentativelyAcceptItem" | "DeclineItem") {
+                out.push(self.respond(&m, op.attr("MessageDisposition").unwrap_or("")));
+                continue;
+            }
             let sticky = m.text_of("ItemClass").is_some_and(|c| c.starts_with("IPM.StickyNote"));
             if folder.strip_prefix("mailbox:").is_some_and(|who| !self.editors.iter().any(|e| e == who)) || self.unrouted(&folder) {
                 out.push(err(if self.unrouted(&folder) { "ErrorFolderNotFound" } else { "ErrorAccessDenied" }));
@@ -150,7 +168,11 @@ impl Data {
                 out.push(err("ErrorInvalidRecipients"));
                 continue;
             }
-            let draft = m.children("ExtendedProperty").any(|p| p.text_of("Value") == Some("8"));
+            // Its message flags as given (8 a draft, 1 read), as Exchange takes them; read when
+            // none are.
+            let given = m.children("ExtendedProperty").find_map(|p| p.text_of("Value").and_then(|v| v.trim().parse::<u32>().ok()));
+            let draft = given.is_some_and(|f| f & 8 != 0);
+            let read = given.is_none_or(|f| f & 1 != 0);
             let id = self.id("I");
             if send {
                 self.sent.push(raw.clone());
@@ -159,7 +181,7 @@ impl Data {
                 id: id.clone(),
                 folder: folder.clone(),
                 raw,
-                read: true,
+                read,
                 flagged: false,
                 draft,
                 received: "2026-10-15T12:00:00Z".into(),
@@ -184,8 +206,44 @@ impl Data {
                 out.push(err("ErrorAccessDenied"));
                 continue;
             }
-            if let Some(PimItem { el, .. }) = self.pim.iter_mut().find(|p| p.id == id) {
-                for u in ch.child("Updates").map(|u| u.kids.clone()).unwrap_or_default() {
+            if let Some(n) = self.pim.iter().position(|p| p.id == id) {
+                let updates = ch.child("Updates").map(|u| u.kids.clone()).unwrap_or_default();
+                let uri = |u: &El| u.find("FieldURI").and_then(|f| f.attr("FieldURI")).unwrap_or("").to_string();
+                let (appointment, occurrence) = self.pim.get(n).map_or((false, false), |p| {
+                    (p.el.name == "CalendarItem", matches!(p.el.text_of("CalendarItemType"), Some("Exception" | "Occurrence")))
+                });
+                if appointment {
+                    self.appointment_changes.push(updates.iter().map(uri).collect());
+                }
+                // A field it won't let be set there refuses the whole change, naming the field.
+                let refused = updates
+                    .iter()
+                    .filter(|u| u.name == "SetItemField")
+                    .map(uri)
+                    .find(|f| self.unsettable.contains(f) || (occurrence && f == "calendar:Recurrence"));
+                if let Some(field) = refused {
+                    out.push(format!(
+                        "<m:R ResponseClass=\"Error\"><m:MessageText>Set action is invalid for property.</m:MessageText>\
+                         <m:ResponseCode>ErrorInvalidPropertySet</m:ResponseCode><m:MessageXml><t:FieldURI FieldURI=\"{field}\"/></m:MessageXml></m:R>"
+                    ));
+                    continue;
+                }
+                let Some(PimItem { el, .. }) = self.pim.get_mut(n) else { continue };
+                for u in updates {
+                    // An extended property (as Outlook keeps a task's being done): its value
+                    // replaces the one of the same property, as Exchange keeps it.
+                    if let Some(id) = u.kids.first().filter(|k| k.name == "ExtendedFieldURI").and_then(|k| k.attr("PropertyId")) {
+                        let id = id.to_string();
+                        el.kids.retain(|k| {
+                            !(k.name == "ExtendedProperty" && k.find("ExtendedFieldURI").and_then(|f| f.attr("PropertyId")) == Some(&id))
+                        });
+                        if u.name == "SetItemField"
+                            && let Some(new) = u.kids.iter().find(|k| k.name != "ExtendedFieldURI").and_then(|w| w.kids.first())
+                        {
+                            el.kids.push(new.clone());
+                        }
+                        continue;
+                    }
                     let field = u.find("FieldURI").and_then(|f| f.attr("FieldURI")).and_then(|f| f.split(':').nth(1)).unwrap_or("").to_string();
                     el.kids.retain(|k| k.name != field);
                     if u.name == "SetItemField"
@@ -204,6 +262,12 @@ impl Data {
             for u in ch.child("Updates").map(|u| u.kids.clone()).unwrap_or_default() {
                 if let Some(r) = u.find("IsRead") {
                     it.read = r.text == "true";
+                }
+                // Its subject, in place: what it's read as again (its MIME too) says it.
+                if u.find("FieldURI").and_then(|f| f.attr("FieldURI")) == Some("item:Subject")
+                    && let Some(s) = u.find("Subject")
+                {
+                    it.raw = mailcraft_mime::with_subject(&it.raw, &s.text);
                 }
                 let uri = u.find("ExtendedFieldURI");
                 if uri.and_then(|e| e.attr("PropertyTag")) == Some("0x1090") {
@@ -249,10 +313,22 @@ impl Data {
 
     pub(super) fn delete_item(&mut self, op: &El) -> Vec<String> {
         let mut out = Vec::new();
+        // An occurrence named by its series and number: deleted from its series.
+        for o in op.child("ItemIds").map(|i| i.children("OccurrenceItemId").cloned().collect::<Vec<_>>()).unwrap_or_default() {
+            out.push(match super::meetings::named(&o) {
+                Some((master, n)) => self.delete_occurrence(&master, n),
+                None => err("ErrorInvalidRequest"),
+            });
+        }
         for id in ids(op.child("ItemIds")) {
             // Not an id of Exchange's at all: one starting `MALFORMED`, or none.
             if id.is_empty() || id.starts_with("MALFORMED") {
                 out.push(err(if id.is_empty() { "ErrorInvalidIdEmpty" } else { "ErrorInvalidIdMalformed" }));
+                continue;
+            }
+            // An occurrence's own id (as `GetItem` of one gives it).
+            if let Some(r) = self.delete_occurrence_by_id(&id) {
+                out.push(r);
                 continue;
             }
             if !self.may_change(&id) {
@@ -261,6 +337,12 @@ impl Data {
             }
             if !self.items.iter().any(|i| i.id == id) && !self.pim.iter().any(|p| p.id == id) {
                 out.push(err("ErrorItemNotFound"));
+                continue;
+            }
+            // A task is deleted only with `AffectedTaskOccurrences` said, as Exchange wants it
+            // (issue #230); other items take it too.
+            if op.attr("AffectedTaskOccurrences").is_none() && self.pim.iter().any(|p| p.id == id && p.el.name == "Task") {
+                out.push(err("ErrorInvalidRequest"));
                 continue;
             }
             self.items.retain(|i| i.id != id);

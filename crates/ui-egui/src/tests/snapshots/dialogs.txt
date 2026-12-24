@@ -1,0 +1,3223 @@
+## 0 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Add an email account
+Inbox | 2
+Works with IMAP, POP, JMAP and Exchange. Your password is kept in this computer's keychain and sent only to your mail server.
+Zoe Park
+ZP | Email address
+Storyboard review on Thursday
+you@example.com
+Junk Email | 1 | Your name
+PS
+Shown on mail you send
+Password
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Server settings
+Online only: keep none of this account's mail on this computer
+Last week
+Only calendars and contacts, with no email?
+CG | Add a CalDAV and CardDAV account
+Connect | Cancel
+JW
+Two weeks ago
+SO
+
+## 1 MoveTo
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Move to folder
+Zoe Park
+ZP | Search folders
+Storyboard review on Thursday
+Inbox
+Junk Email | 1
+Drafts
+PS
+Sent Items
+Archive
+Yesterday
+Junk Email
+Ana Lima
+AL | Deleted Items
+Search Folders | Sound mix, version 3
+Projects
+Short film
+Last week
+CG | Move | Cancel
+JW
+Two weeks ago
+SO
+
+## 2 ConfirmDelete
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Delete permanently?
+These 2 messages will be deleted for good. This can't be undone.
+Yesterday
+Delete | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 3 ConfirmDeleteContact
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Delete “Zoe Park”?
+This contact will be deleted, along with everything kept about them. This can't be undone.
+Yesterday
+Delete | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 4 EmptySubject
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Send without a subject?
+Messages without a subject are easy to overlook.
+Yesterday
+Send anyway | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 5 SendCheck
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday | Check before sending
+orders@printsh0p.example looks like an address at printshop.example, but isn't one. Is it the right one?
+Junk Email | 1
+PS
+12 people who may not know each other will all see each other's addresses.
+Yesterday | The message says “attached”, but nothing is attached.
+Ana Lima
+AL | Put everyone in Bcc
+Search Folders | Sound mix, version 3
+Send anyway | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 6 CheckNames
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Check names
+Junk Email | 1
+PS | More than one person could be “ana”. Pick the one you meant:
+Ana Lima  <ana@soundlab.example>
+Yesterday
+ana.r@studio.example
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Use this address | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 7 EditAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Account settings
+Favorites | Inbox | Re: Storyboard review on Thursday
+Email address
+Inbox | 2 | 7 items · 2 unread
+riley@studio.example | Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Your name
+Today | Riley Moreno
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | User name
+Inbox | 2
+riley@studio.example
+Zoe Park | Mail server
+ZP
+Storyboard review on Thursday
+IMAP and SMTP
+Junk Email | 1 | Incoming mail (IMAP)
+PS
+imap.example.com | 0 | SSL/TLS
+Sign in with | Automatic
+Yesterday
+Root folder path (optional)
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Left empty: found by itself
+Only if your folders show inside the Inbox: the folder your server keeps them in, such as INBOX.
+Last week
+Outgoing mail (SMTP)
+CG
+smtp.example.com | 0 | SSL/TLS
+Sign in with | Automatic
+JW | The outgoing server has its own user name and password
+Online only: keep none of this account's mail on this computer
+Certificates
+Two weeks ago
+Trust a certificate file…
+SO
+Save | Cancel
+
+## 8 Vacation
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+Automatic replies
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2 | Each sender gets one reply, not one for every message. They're kept on your mail server, so they work while this computer is off.
+Don't send automatic replies
+Zoe Park
+ZP
+Storyboard review on Thursday
+Send automatic replies
+Junk Email | 1 | Only between these times
+PS
+From | 2026-10-15 | 07:30 | Until | 2026-10-19 | 23:59
+Subject
+Yesterday
+Away
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Message
+Back soon
+Last week
+CG
+Save | Cancel
+JW
+Two weeks ago
+SO
+
+## 9 Vacation
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Automatic replies | Has files | To: | Zoe Park | ; | Riley Moreno
+Each sender gets one reply, not one for every message. They're kept on your mail server, so they work while this computer is off.
+Today
+riley@studio.example (sample)
+Don't send automatic replies | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Send automatic replies
+Zoe Park
+ZP | Only between these times
+Storyboard review on Thursday
+Subject
+Junk Email | 1 | Subject (optional)
+PS
+Inside my organization
+Message
+Yesterday | Back soon
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+It's formatted on your server: changing its words here saves it as plain text.
+Last week | Outside my organization | Anyone | My contacts only | No one
+CG | A different reply for them
+Out of office
+JW
+Save | Cancel
+Two weeks ago
+SO
+
+## 10 ConfirmEmpty
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Empty “Deleted Items”?
+Everything in it will be deleted for good, including mail not downloaded to this computer. This can't be undone.
+Yesterday
+Empty | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 11 ConfirmEmpty
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Empty “Junk Email”?
+Everything in it will be deleted for good, including mail not downloaded to this computer. This can't be undone.
+Yesterday
+Empty | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 12 FolderProperties
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | Inbox properties
+Storyboard review on Thursday
+Account | riley@studio.example
+Junk Email | 1
+PS | Location | INBOX
+Messages | 7
+Yesterday
+Unread | 3
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Size on this computer | 20 KB
+Last week | Close
+CG
+JW
+Two weeks ago
+SO
+
+## 13 FolderProperties
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | Projects properties | To: | Zoe Park | ; | Riley Moreno
+Today | Account | riley@studio.example
+riley@studio.example (sample)
+Location | Projects | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Messages | 2
+Zoe Park | Unread | 0
+ZP
+Storyboard review on Thursday
+Size on this computer | 4 KB
+Junk Email | 1
+PS
+AutoArchive
+Don't archive this folder
+Yesterday
+Archive it by the default settings
+Ana Lima
+AL
+Archive it by these settings
+Search Folders | Sound mix, version 3
+Archive mail older than | 6 | months
+Last week
+Move old mail to this file
+CG
+archive.pst | Browse…
+Delete old mail for good
+JW
+Choose the file old mail goes to, or to delete it.
+Save | Cancel
+Two weeks ago
+SO
+
+## 14 OpenSharedCalendar
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Open a shared calendar
+Junk Email | 1
+PS | Whose calendar? It opens read-only beside yours, when they've shared it with you in Exchange.
+ana@contoso.example
+Yesterday
+No access
+Ana Lima | Pick from the address book…
+AL
+Search Folders | Sound mix, version 3
+Open | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 15 SubscribeCalendar
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday | Subscribe to a calendar
+Paste the calendar's link (iCal or webcal://). It shows beside yours, read-only, and is read again every few hours.
+Junk Email | 1
+PS
+webcal://holidays.example/de.ics
+Name (optional)
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+HTTP 404
+Subscribe | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 16 AddSharedMailbox
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Add a shared mailbox
+Junk Email | 1
+PS
+Its folders show under this account. You need access to it on the Exchange server; the ones you have full access to open by themselves.
+sales@contoso.example
+Yesterday
+Already open
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Add | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 17 Address
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Add an address
+Zoe Park
+ZP | Another address of this same mailbox, such as an alias, that mail can be sent from. Pick it in From when you write a message. Your mail server has to allow sending from it.
+Storyboard review on Thursday
+Junk Email | 1 | Email address | shop@studio.example
+PS
+Name on mail from it | The Shop
+Yesterday | Replies go to | help@studio.example
+Ana Lima | Signature | (the account's own)
+AL
+Search Folders | Sound mix, version 3
+Write new mail from this address
+Last week
+That's the account's own address
+CG | Add | Cancel
+JW
+Two weeks ago
+SO
+
+## 18 Dav
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+Calendars and contacts
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2 | MailCraft looks for your calendars and contacts on your mail provider's server. If it can't find them, give the addresses from your provider's help pages; leave one empty to keep looking for it.
+Zoe Park | Calendar server (CalDAV)
+ZP
+Storyboard review on Thursday
+https://dav.example.com/calendars/riley/default
+Contacts server (CardDAV)
+Junk Email | 1
+PS
+https://dav.example.com/addressbooks/
+The calendar server has its own user name and password
+Yesterday
+User name
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | riley@studio.example
+Password
+Last week | Saved: type to replace it
+CG | Some providers want an app password for calendars: make one in your account's settings there.
+No calendars were found
+Save | Cancel
+JW
+Two weeks ago
+SO
+
+## 19 RemoveAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Remove account?
+x will be removed from MailCraft.
+Yesterday
+Remove | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 20 MailboxClosed
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+The mailbox won't open
+Junk Email | 1 | zoe@hotmail.com
+PS
+Microsoft signed you in, but its mail server won't open this mailbox over IMAP. Turn on IMAP on Outlook.com.
+Yesterday | Microsoft Graph reaches the mailbox without IMAP, and brings its calendar and contacts too. The account starts again through it: its mail comes down from the server.
+Ana Lima
+AL | Turned IMAP on, or picked another account in the browser? Sign in again
+Search Folders | Sound mix, version 3
+Use Microsoft Graph | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 21 TrustCertificate
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday | Trust this computer's mail server?
+riley@studio.example
+Junk Email | 1
+PS
+127.0.0.1 is on this computer and shows a certificate it made itself, which no authority vouches for. A program that connects a mail service to mail apps does this. Trust it only if you set that program up.
+Yesterday
+Certificate fingerprint (SHA-256)
+Ana Lima | 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D / 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D
+AL
+Search Folders | Sound mix, version 3
+MailCraft asks again if the server shows another certificate.
+Last week | Trust this certificate | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 22 TrustCertificate
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Trust this mail server's certificate?
+Inbox | 2
+riley@studio.example
+Zoe Park
+ZP
+Storyboard review on Thursday
+No authority this computer trusts vouches for the certificate mail.corp.test shows. A company's or a home mail server may make its own, but someone between you and the server could show one too. Trust it only if whoever runs the server confirms this fingerprint.
+Junk Email | 1
+PS
+Issued to | mail.corp.test, imap.corp.test
+Issued by | Corp Internal CA
+Yesterday
+Valid | Tue 2023-11-14 to Sun 2030-03-17
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Certificate fingerprint (SHA-256)
+0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D / 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D
+Last week
+MailCraft asks again if the server shows another certificate.
+CG | Whoever runs it may give you its certificate as a file instead: Server settings › Trust a certificate file…
+Trust this certificate | Cancel
+JW
+Two weeks ago
+SO
+
+## 23 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Add an email account | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Works with IMAP, POP, JMAP and Exchange. Your password is kept in this computer's keychain and sent only to your mail server.
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Email address
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | zoe@hotmail.com | To: | Zoe Park | ; | Riley Moreno
+Your name
+Today
+riley@studio.example (sample) | Shown on mail you send
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Password
+Zoe Park
+ZP
+Storyboard review on Thursday | Looking up the server settings…
+Junk Email | 1 | Outlook.com, Hotmail and Live addresses only connect with Sign in with Microsoft: Microsoft no longer accepts passwords from mail apps. This copy of MailCraft wasn't built with Microsoft sign-in, so it can't add this account.
+PS
+Server settings
+Yesterday
+Mail server
+Ana Lima
+AL | IMAP and SMTP
+Search Folders | Sound mix, version 3
+Mail stays on the server and looks the same on every device.
+User name
+Last week
+Usually the email address
+CG
+Incoming mail (IMAP)
+outlook.office365.com | 993 | SSL/TLS
+JW
+Sign in with | Automatic
+Outgoing mail (SMTP)
+Two weeks ago
+smtp.office365.com | 587 | STARTTLS
+SO
+Sign in with | Automatic
+Connect | Cancel
+
+## 24 Signature
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Signatures
+Today | Signature | New | Delete
+riley@studio.example (sample)
+Name | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Signature
+Zoe Park | Formatted | HTML code
+ZP
+Storyboard review on Thursday
+Paste one from Outlook or Word and it keeps its look; Ctrl+B, Ctrl+I and Ctrl+U format it.
+11 | B | I | U | ab | A
+Junk Email | 1
+PS
+Riley Moreno · Studio Lantern
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+Default signatures for riley@studio.example
+New messages | Replies and forwards
+Signature | Signature
+JW
+Save | Cancel
+Two weeks ago
+SO
+
+## 25 Signature
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Signatures
+Today | Signature | New | Delete
+riley@studio.example (sample)
+Name | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Signature
+Zoe Park | Formatted | HTML code
+ZP
+Storyboard review on Thursday
+Paste one from Outlook or Word and it keeps its look; Ctrl+B, Ctrl+I and Ctrl+U format it.
+11 | B | I | U | ab | A
+Junk Email | 1
+PS
+Riley Moreno · Studio Lantern
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+Default signatures for riley@studio.example
+New messages | Replies and forwards
+Signature | Signature
+JW
+Save and insert | Cancel
+Two weeks ago
+SO
+
+## 26 Password
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Sign in again
+Junk Email | 1
+PS
+Enter the password for x, which signs in as riley.
+Password
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Sign in | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 27 Certificate
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Import certificate
+Junk Email | 1
+PS
+The password riley.p12 was saved with:
+Yesterday
+Its private key is kept in the system's keychain, not in MailCraft's files.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Import | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 28 Certificate
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Unlock certificate
+Junk Email | 1
+PS
+Your certificate's password, to use it in this browser until the page is closed:
+Yesterday
+Its private key is kept in the system's keychain, not in MailCraft's files.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Unlock | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 29 Backup
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Back up
+Zoe Park
+ZP
+Storyboard review on Thursday
+Your accounts and their settings, rules, signatures, calendars and contacts go into one file. Passwords are never in it.
+Junk Email | 1 | Include the mail downloaded to this browser
+PS
+Password for the file (optional)
+Yesterday
+The password again
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Without a password, anyone who has the file can read what's in it.
+Last week
+Save backup | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 30 Archive
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Clean up old items
+Zoe Park
+ZP
+Storyboard review on Thursday
+Old mail goes into an Outlook data file on this computer, into folders of the same names, and is then deleted from the mailbox, which gets its space back. The file shows in the folder list, where its mail can be read, searched and moved back.
+Junk Email | 1
+PS | Archive this folder and the folders in it
+All folders
+Yesterday | Archive mail received before
+Ana Lima | 2026-04-14
+AL
+Search Folders | Sound mix, version 3
+Archive file
+archive.pst | Browse…
+Last week
+Archive | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 31 Archive
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Clean up old items
+Zoe Park
+ZP
+Storyboard review on Thursday | Old mail goes into an Outlook data file on this computer, into folders of the same names, and is then deleted from the mailbox, which gets its space back. The file shows in the folder list, where its mail can be read, searched and moved back.
+Junk Email | 1 | Archive this folder and the folders in it
+PS
+Projects
+Archive mail received before
+Yesterday
+2026-04-14
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Archive file
+C:\Users\riley\Documents\archive.pst | Browse…
+Last week
+Old mail is being archived already: wait until that's done.
+CG
+Archive | Cancel
+JW
+Two weeks ago
+SO
+
+## 32 AutoArchive
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample) | AutoArchive
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Every so many days, each folder's old mail is archived to a data file on this computer, or deleted, by the folder's own settings (in its Properties) or these.
+Zoe Park | Run AutoArchive every | 14 | days
+ZP
+Storyboard review on Thursday
+Ask before AutoArchive runs
+Junk Email | 1
+Show the archive file in the folder list
+PS
+For folders without settings of their own
+Yesterday | Archive mail older than | 6 | months
+Ana Lima | Move old mail to this file
+AL
+Search Folders | Sound mix, version 3
+C:\Users\riley\Documents\MailCraft Files\archive.pst | Browse…
+Last week | Delete old mail for good
+CG
+Folders with settings of their own follow these instead
+Save | Cancel
+JW
+Two weeks ago
+SO
+
+## 33 AutoArchiveDue
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+AutoArchive
+AutoArchive is due: archive old mail now, as it's set to?
+Yesterday
+Archive now | Not now
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 34 Restore
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Restore from backup
+PS
+MailCraft backup 2026-11-13.mailcraft-backup
+This takes the place of everything MailCraft keeps in this browser now: its accounts, their settings and their mail. Each account's password is asked for again.
+Yesterday
+Ana Lima
+AL
+Restore | Cancel
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 35 PgpKey
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Import OpenPGP key
+Junk Email | 1
+PS | Passphrase
+Leave it empty if ana-secret.asc has none.
+Yesterday
+Its secret part is kept in the system's keychain, not in MailCraft's files; the passphrase isn't kept.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Import | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 36 SmartCard
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | Use a smart card
+Storyboard review on Thursday
+Card module
+Junk Email | 1 | /usr/lib/opensc-pkcs11.so
+PS
+The one your card came with. OpenSC's works with most cards.
+Card PIN
+Yesterday
+••••
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Look in Windows
+Last week | Find certificates | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 37 SmartCard
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS | Use a certificate from Windows
+The certificates for email in your Windows certificate store (Personal). The key stays in Windows; it may ask before it's used.
+Yesterday
+Ana Lima | Close
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 38 FolderName
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | New folder
+PS
+Inside Projects (riley@studio.example)
+Folder name
+Yesterday
+Ana Lima
+AL
+Search Folders | Create | Cancel
+Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 39 FolderName
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | New folder
+PS
+At the top of riley@studio.example
+Folder name
+Yesterday
+Ana Lima
+AL
+Search Folders | Create | Cancel
+Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 40 FolderName
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+Rename folder
+PS
+Folder name
+Projects
+Yesterday
+Ana Lima | Rename | Cancel
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 41 MoveFolder
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Move “Projects” to
+Zoe Park
+ZP
+Storyboard review on Thursday | Search folders
+riley@studio.example
+Junk Email | 1
+PS
+Inbox
+Drafts
+Yesterday | Sent Items
+Archive
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Junk Email
+Deleted Items
+Last week
+Move | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 42 DeleteFolder
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Delete “Projects”?
+The folder, its subfolders and all the mail in them will be deleted for good. This can't be undone.
+Yesterday
+Delete | Cancel
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 43 NewCategory
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park | New category
+ZP
+Storyboard review on Thursday
+Name
+Clients
+Junk Email | 1
+PS
+Keyword on the server
+Yesterday
+clients
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Other mail programs that set the same keyword show the same category.
+Taken
+Last week
+Create | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 44 NewCategory
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | Edit category
+Storyboard review on Thursday
+Name
+Junk Email | 1 | Work
+PS
+Yesterday | Keyword on the server
+bad word
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Up to 50 letters, digits and symbols, without spaces, quotes, backslashes or ( ) { } ] % *
+Last week | Save | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 45 NewCategory
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | New category
+Storyboard review on Thursday
+Name
+Junk Email | 1 | rückfrage
+PS
+Yesterday | Keyword on the server
+r=c3=bcckfrage
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Other mail programs that set the same keyword show the same category.
+Last week | Create | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 46 Categories
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Categories
+Zoe Park
+ZP
+Storyboard review on Thursday
+Each category is kept with the mail on the server as a keyword, which other mail programs see too.
+Junk Email | 1 | New category… | Import… | Export…
+PS
+Important
+Work
+Yesterday
+Personal
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | To do
+Later
+Last week
+Close
+CG
+JW
+Two weeks ago
+SO
+
+## 47 Rules
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday | Rules
+Rules run in this order, on new mail as it arrives in an Inbox, and on mail you send as its copy reaches Sent.
+Junk Email | 1
+PS
+New rule… | Run all | Import… | Export…
+No rules yet.
+Yesterday
+A rule files, flags or answers mail as it arrives. New rule… makes one.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Close
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 48 EditRule
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+New rule
+Zoe Park
+ZP | Name | Mail from zoe@studio.example
+Storyboard review on Thursday
+Applies to | Mail that arrives
+Junk Email | 1
+PS
+Condition | From contains
+zoe@studio.example
+Yesterday
+Action | Archive
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Don't run later rules on mail this one matches
+Run it now on the mail already in the Inbox
+Last week
+Save | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 49 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Add an email account | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Works with IMAP, POP, JMAP and Exchange. Your password is kept in this computer's keychain and sent only to your mail server.
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Email address
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | zoe@gmail.com | To: | Zoe Park | ; | Riley Moreno
+Your name
+Today
+riley@studio.example (sample) | Shown on mail you send
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Password
+Zoe Park
+ZP
+Storyboard review on Thursday | Looking up the server settings…
+Junk Email | 1 | Sign in with Google | in your browser: no password stored
+PS
+With 2-Step Verification on, Google takes an app password here, not your Google password.
+Make an app password
+Yesterday
+Server settings
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Mail server
+IMAP and SMTP
+Last week
+Mail stays on the server and looks the same on every device.
+CG | User name
+Usually the email address
+Incoming mail (IMAP)
+JW
+imap.gmail.com | 993 | SSL/TLS
+Two weeks ago | Sign in with | Automatic
+Outgoing mail (SMTP)
+SO
+Connect | Cancel
+
+## 50 Person
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Zoe Park
+ZP
+Director · Studio Lantern
+Today
+zoe@studio.example
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Send email | Edit contact…
+Inbox | 2
+Search within everything with them
+Zoe Park
+ZP
+Storyboard review on Thursday | Overview | Mail (2) | Files (1) | Meetings (1) | Links (0) | People (1)
+Mail (2) | Show all
+Junk Email | 1
+PS
+Storyboard review on Thursday | Inbox · 11:48
+Kick-off notes | Archive · Sep 4
+Yesterday
+Files (1) | Show all
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+colour-key.png | 268 B · 11:35
+Meetings (1) | Show all
+Last week
+Storyboard review | Thu Oct 15 14:00
+CG
+People (1) | Show all
+Sam Okafor <sam@studio.example> | 2 messages
+JW
+Close
+Two weeks ago
+SO
+
+## 51 Person
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+nobody@nowhere.example
+Storyboard review on Thursday
+NE
+Junk Email | 1
+Send email | Add to contacts…
+PS
+Search within everything with them
+Yesterday
+Overview | Mail (0) | Files (0) | Meetings (0) | Links (0) | People (0)
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Nothing here.
+Close
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 52 Preview
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | notes.txt
+Storyboard review on Thursday
+Careful: this comes from printsh0p.example, which looks like printshop.example but isn't it.
+Junk Email | 1 | Don't open its links or attachments, or answer it, unless you're sure who sent it.
+PS
+From | Zoe
+Yesterday
+line one / line two
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week | Close
+CG
+JW
+Two weeks ago
+SO
+
+## 53 Preview
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | favour.eml
+Storyboard review on Thursday
+Careful: you know Zoe Park as zoe@studio.example, but this comes from zoe.park.director@gmail.com.
+Junk Email | 1 | Don't open its links or attachments, or answer it, unless you're sure who sent it.
+PS
+From | Zoe Park
+Yesterday
+Are you at your desk?
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week | Close
+CG
+JW
+Two weeks ago
+SO
+
+## 54 SaveChanges
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Want to save your changes?
+The message is kept in Drafts if you save it.
+Yesterday
+Ana Lima | Yes | No | Cancel
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 55 CtrlEnter
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Send this message?
+PS
+Ctrl+Enter sends the message you're writing.
+Don't ask again
+Yesterday
+Ana Lima
+AL
+Don't send | Send
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 56 SaveOnClose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS | Save the messages you're writing?
+2 messages are being written. They're kept in Drafts if you save them.
+Yesterday
+Ana Lima
+AL | Save | Don't save | Cancel
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 57 LostOnClose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Close MailCraft?
+Junk Email | 1
+PS
+Messages still being sent: 1. They may not go if MailCraft closes now: wait a moment, or close anyway.
+Yesterday | These are held in memory only, as their accounts are online only, and are lost if MailCraft closes now: Messages waiting to be sent: 1; Changes not yet on the server: 2. Connect and send them first (Send / Receive), or close anyway.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Close anyway | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 58 UpdateOnClose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 59 ImportOnClose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Close MailCraft?
+PS
+MailCraft is importing C:\Users\riley\Documents\Outlook Files\riley.pst (42%). If you close it now, the import goes on the next time you open MailCraft.
+Yesterday
+Ana Lima
+AL | Close MailCraft | Keep importing
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 60 Compacting
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 61 CompactOnClose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Compact riley@studio.example before closing?
+Junk Email | 1
+PS
+It has about 0 B to give back, but that takes about 40 s, longer than MailCraft waits as it closes. Meanwhile nothing of this account can be opened.
+Yesterday
+You can also compact it later from File › Info, or turn this off in File › Options.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Compact, then close | Close without compacting
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 62 OpenDataFile
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Open Outlook data file
+PS
+riley.pst
+Counting items…
+Yesterday
+Ana Lima
+AL
+Search Folders | Import | Cancel
+Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 63 StopImport
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Stop importing riley.pst?
+What's imported so far is kept. You can continue later.
+Yesterday
+Stop | Keep importing
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 64 ImportDone
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+PS
+Imported riley.pst
+0 messages in 0 folders (0 s)
+Yesterday
+Go to Inbox | Close
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 65 AddRoom
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Add a meeting room
+Zoe Park | Link
+ZP
+Storyboard review on Thursday
+https://meet.example/studio
+Name
+Junk Email | 1
+PS
+Studio Room
+Access code (optional)
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Dial-in numbers and other lines for the invitation (optional)
+Last week
+CG | Add room | Cancel
+JW
+Two weeks ago
+SO
+
+## 66 WordCount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP | Word count
+Storyboard review on Thursday
+Words | 248
+Junk Email | 1
+PS | Characters (no spaces) | 1170
+Characters (with spaces) | 1412
+Yesterday
+Paragraphs | 6
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Lines | 21
+Last week | Close
+CG
+JW
+Two weeks ago
+SO
+
+## 67 Event
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+New event
+Today
+Busy | 15 minutes | Private
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Add a title
+Zoe Park
+ZP
+When | – | 2026-10-14 | 13:00 | 14:00 | All day
+Storyboard review on Thursday
+Repeat | Never
+Junk Email | 1
+PS
+Location | Add a place
+Yesterday | Categories | Categorize
+Ana Lima
+AL | Invite | Add guests | Invite…
+Search Folders | Sound mix, version 3
+Calendar | Calendar · riley@studio.example
+Last week
+Notes
+CG
+JW
+Print | Save | Cancel
+Two weeks ago
+SO
+
+## 68 Task
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+New task
+Today
+riley@studio.example (sample)
+Add a title | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Start date | None
+Zoe Park
+ZP
+Storyboard review on Thursday | Due date | None
+Status | Not started | 0 | % | complete
+Junk Email | 1
+PS
+Priority | Normal
+Yesterday | Reminder | Remind me
+Ana Lima
+AL | Repeat | Never
+Search Folders | Sound mix, version 3
+Categories | Categorize
+Last week
+Notes
+CG
+JW
+Print | Save | Cancel
+Two weeks ago
+SO
+
+## 69 Contact
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread | New contact
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Name and work
+Today | Picture | Add picture…
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Full name
+Inbox | 2
+First name
+Zoe Park
+ZP
+Storyboard review on Thursday
+Last name
++ Add name details
+Junk Email | 1
+PS
+Company
+Yesterday
+Department
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Job title
+Profession
+Last week
+CG | Email
+Email
++ Add email
+JW
+Two weeks ago
+Print | Save | Cancel
+SO
+
+## 70 FollowUp
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Custom
+Junk Email | 1 | Re: Storyboard review on Thursday
+PS
+Due date | 2026-10-14
+Yesterday | Reminder | Remind me | 2026-10-14 | 13:00
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+OK | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 71 Snooze
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Snooze
+Junk Email | 1
+PS
+Re: Storyboard review on Thursday
+Until | 2026-10-15 | 08:00
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Snooze | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 72 Propose
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Propose new time
+Storyboard review on Thursday
+Team stand-up
+Junk Email | 1
+PS | Start | 2026-09-28 | 09:30
+End | 2026-09-28 | 09:45
+Yesterday
+Your answer | Tentative | Decline | Don't answer
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Send proposal | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 73 WaitingInvites
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Invitations in the Inbox
+PS
+Meetings waiting for your answer that your calendar doesn't have yet. Those you tick go in unanswered.
+None: every invitation in the Inbox is in your calendar or answered.
+Yesterday
+Ana Lima
+AL
+Put in calendar | Close
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 74 OpenRecurring
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+Open a repeating event
+PS
+Team stand-up
+Mon Sep 28 09:30
+Yesterday
+Ana Lima
+AL | Open this occurrence | Open the series | Cancel
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 75 PassMeeting
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Forward meeting
+Junk Email | 1
+PS
+Team stand-up
+To
+Yesterday
+Add recipients
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Forward | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 76 CancelMeeting
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Cancel meeting
+Junk Email | 1 | Team stand-up
+PS | Your guests are sent a cancellation. Add a message to them, if you like.
+Message to your guests
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Send cancellation | Delete without sending | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 77 SelectNames
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Open a shared calendar
+Inbox | 2
+Search | Name or address | Address book | All addresses
+Zoe Park
+ZP | Name | Email address
+Storyboard review on Thursday
+Ana Lima | ana@soundlab.example
+Junk Email | 1
+PS | Community Gallery | hello@gallery.example
+Jun Watanabe | jun@studio.example
+Yesterday | Print Shop | orders@printshop.example
+Ana Lima | Prize Desk | win@prizes.example
+AL
+Search Folders | Sound mix, version 3
+Sam Okafor | sam@studio.example
+Studio Ops | ops@studio.example
+Last week
+Add ->
+CG
+OK | Cancel
+JW
+Two weeks ago
+SO
+
+## 78 NewTaskList
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+New task list
+PS
+Task list name
+Errands
+Yesterday
+Ana Lima | Create | Cancel
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 79 SearchFolder
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday | New Search Folder
+Shows the mail it finds in every folder, except Deleted Items and Junk Email.
+Junk Email | 1
+PS
+Show
+Unread mail
+Yesterday
+Name
+Ana Lima
+AL | Unread mail
+Search Folders | Sound mix, version 3
+Create | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 80 QuickStep
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+New Quick Step
+Today
+riley@studio.example (sample)
+Done to the selected mail in one click; the first nine also with Ctrl+Shift+1 to 9. | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Name
+To the tracker
+Zoe Park
+ZP
+Storyboard review on Thursday | Forward to
+jobs@studio.example
+Junk Email | 1
+PS | Add to the subject
+[job]
+Yesterday | Each message is forwarded to them, then the rest is done.
+Ana Lima | Mark as read
+AL
+Search Folders | Sound mix, version 3
+Flag
+Last week | Pin
+CG | Categorize | None
+Then move to | Archive
+JW
+Create | Cancel
+Two weeks ago
+SO
+
+## 81 PicturePreview
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1
+colour-key.png
+PS
+This picture can't be shown.
+Open
+Yesterday
+Ana Lima
+AL | Close
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 82 MoveTo
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Copy to folder
+Zoe Park
+ZP | Search folders
+Storyboard review on Thursday
+Inbox
+Junk Email | 1
+Drafts
+PS
+Sent Items
+Archive
+Yesterday
+Junk Email
+Ana Lima
+AL | Deleted Items
+Search Folders | Sound mix, version 3
+Projects
+Short film
+Last week
+CG | Copy | Cancel
+JW
+Two weeks ago
+SO
+
+## 83 Templates
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today | My templates
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | New template | New | Delete
+Inbox | 2
+Title
+Zoe Park
+ZP
+Storyboard review on Thursday
+Text
+Formatted as in a message: bold, colours, lists and links are kept, pictures aren't
+Junk Email | 1
+PS | 11 | B | I | U | ab | A
+Our bank: Studio Lantern, IBAN on request.
+Yesterday
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW | Save | Cancel
+Two weeks ago
+SO
+
+## 84 Toolbar
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Customize toolbar
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread | The buttons on the Home tab, in their order. Changes show at once.
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Toolbar | Has files | To: | Zoe Park | ; | Riley Moreno
+Mail
+Today
+riley@studio.example (sample)
+On the toolbar | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+New mail
+Delete
+Zoe Park
+ZP
+Storyboard review on Thursday | Archive
+Report junk
+Junk Email | 1
+PS | Move to
+Quick steps
+Yesterday | Rules
+Ana Lima
+AL | More buttons
+Search Folders | Sound mix, version 3
+Mark all as read
+Last week | Send / Receive all folders
+Update folder
+CG
+Send all
+New event
+JW
+New task
+New contact
+Two weeks ago
+SO | Reset toolbar | Close
+
+## 85 TrustCertificate
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Trust a certificate made out to other names?
+Inbox | 2
+riley@studio.example
+Zoe Park
+ZP
+Storyboard review on Thursday
+The certificate imap.studio.example shows is made out to *.mailhost.example, mailhost.example, not to imap.studio.example. A mail service may run your domain's mail on servers of its own names, but someone between you and the server could show such a certificate too.
+Junk Email | 1
+PS
+Issued to | *.mailhost.example, mailhost.example
+Issued by | R11
+Yesterday
+Valid | Tue 2023-11-14 to Sun 2030-03-17
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Certificate fingerprint (SHA-256)
+0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D / 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D
+Last week
+Trust it only if your mail service confirms its servers go by these names, or putting the name it gives in Server settings doesn't work.
+CG
+MailCraft asks again if the server shows another certificate.
+Trust this certificate | Cancel
+JW
+Two weeks ago
+SO
+
+## 86 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Your name
+Favorites | Inbox | Zoe Park | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Password
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+••
+Today | Looking up the server settings…
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Server settings
+Inbox | 2
+Mail server
+Zoe Park
+ZP | IMAP and SMTP
+Storyboard review on Thursday
+Mail stays on the server and looks the same on every device.
+User name
+Junk Email | 1
+PS
+Usually the email address
+Incoming mail (IMAP)
+Yesterday
+mail.studio.example | 993 | SSL/TLS
+Ana Lima
+AL | Nothing answered at mail.studio.example on port 993: check the port.
+Search Folders | Sound mix, version 3
+A server didn't answer as expected. Check the settings, or go on anyway: MailCraft keeps trying to connect.
+Last week | Sign in with | Automatic
+CG | Outgoing mail (SMTP)
+mail.studio.example | 465 | SSL/TLS
+Sign in with | Automatic
+JW
+The outgoing server has its own user name and password
+Two weeks ago | Online only: keep none of this account's mail on this computer
+Only calendars and contacts, with no email?
+SO
+Add a CalDAV and CardDAV account
+Connect | Add anyway | Cancel
+
+## 87 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+User name
+Usually the email address
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Incoming mail (IMAP)
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | mail.studio.example | To: | Zoe Park | ; | Riley Moreno | 993 | SSL/TLS
+Today | Sign in with | Automatic
+riley@studio.example (sample)
+Outgoing mail (SMTP) | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+mail.studio.example | 465 | SSL/TLS
+Sign in with | Automatic
+Zoe Park
+ZP
+Storyboard review on Thursday | The outgoing server has its own user name and password
+Online only: keep none of this account's mail on this computer
+Junk Email | 1
+PS
+Trust this mail server's certificate?
+Yesterday
+No authority this computer trusts vouches for the certificate mail.studio.example shows. A company's or a home mail server may make its own, but someone between you and the server could show one too. Trust it only if whoever runs the server confirms this fingerprint.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Issued to | mail.studio.example
+Last week
+Issued by | Studio Lantern CA
+CG
+Valid | Tue 2023-11-14 to Sun 2030-03-17
+Certificate fingerprint (SHA-256)
+JW | 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D / 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D 0A1B 2C3D
+Trust this certificate
+Two weeks ago
+Only calendars and contacts, with no email?
+SO
+Add a CalDAV and CardDAV account
+Connect | Cancel
+
+## 88 AddAccount
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Add an email account | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Works with IMAP, POP, JMAP and Exchange. Your password is kept in this computer's keychain and sent only to your mail server.
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Email address
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | zoe@studio.example | To: | Zoe Park | ; | Riley Moreno
+Your name
+Today
+riley@studio.example (sample) | Zoe Park
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Password
+••
+Zoe Park
+ZP
+Storyboard review on Thursday | Looking up the server settings…
+Junk Email | 1 | Server settings
+PS
+Mail server
+IMAP and SMTP
+Yesterday
+Mail stays on the server and looks the same on every device.
+Ana Lima
+AL
+User name
+Search Folders | Sound mix, version 3
+Usually the email address
+Last week
+Incoming mail (IMAP)
+CG | mail.studio.example | 993 | SSL/TLS
+Sign in with | Automatic
+JW | Outgoing mail (SMTP)
+mail.studio.example | 465 | SSL/TLS
+Two weeks ago | Sign in with | Automatic
+The outgoing server has its own user name and password
+SO
+Checking the settings… | Connect | Cancel
+
+## 89 AddAccount
+Home | Send / Receive | View
+Server settings
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Mail server
+Favorites | Inbox | Re: Storyboard review on Thursday
+IMAP and SMTP
+Inbox | 2 | 7 items · 2 unread
+Mail stays on the server and looks the same on every device. | Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+User name
+Usually the email address
+Today
+riley@studio.example (sample)
+Incoming mail (IMAP) | Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+mail.studio.example | 993 | SSL/TLS
+Sign in with | Automatic
+Zoe Park
+ZP
+Storyboard review on Thursday
+Outgoing mail (SMTP)
+mail.studio.example | 465 | SSL/TLS
+Junk Email | 1
+PS
+Sign in with | Automatic
+The outgoing server has its own user name and password
+Yesterday
+Online only: keep none of this account's mail on this computer
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Use your mail service's server?
+Last week
+The certificate mail.studio.example shows is made out to *.mailhost.example, mailhost.example, not to mail.studio.example. A mail service may run your domain's mail on servers of its own names, but someone between you and the server could show such a certificate too.
+CG
+Your mail service gives imap.mailhost.example, smtp.mailhost.example for this, which the certificate is made out to. MailCraft can use that instead, checked as usual: nothing needs trusting.
+JW
+Use your mail service's server
+Two weeks ago
+Only calendars and contacts, with no email?
+SO
+Add a CalDAV and CardDAV account
+Connect | Cancel
+
+## 90 MailboxClosed
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Mail can't be sent
+Junk Email | 1
+riley@studio.example
+PS
+Microsoft won't take mail to send from this account over SMTP: its organisation has turned that off
+Yesterday
+Microsoft Graph sends mail without SMTP, and brings the account's calendar and contacts too. The account starts again through it: its mail comes down from the server, and what's waiting in the Outbox is sent through it.
+Ana Lima
+AL
+Search Folders | Sound mix, version 3
+Use Microsoft Graph | Cancel
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 91 Keys
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Keyboard shortcuts | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Ctrl+N | New mail
+Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Delete | Delete
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Backspace | Archive
+Today
+Ctrl+R | Reply
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO | Ctrl+Shift+R | Reply all
+Inbox | 2
+Ctrl+F | Forward
+Zoe Park
+ZP | Ctrl+Shift+V | Move to
+Storyboard review on Thursday
+Ctrl+Q | Mark as read
+Junk Email | 1
+PS | Ctrl+U | Mark as unread
+Insert | Flag / Unflag
+Yesterday
+F9 | Send / Receive all folders
+Ana Lima
+AL
+Search Folders | Sound mix, version 3 | Shift+F9 | Update folder
+Ctrl+Z | Undo
+Last week
+Ctrl+A | Select all
+CG
+Left | Collapse this group
+Right | Expand this group
+JW
+Down, J | Next message
+Up, K | Previous message
+Two weeks ago
+Home | First message
+SO
+Close
+
+## 92 GraphCalendar
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Zoe Park
+ZP
+Storyboard review on Thursday
+Junk Email | 1 | Calendars and contacts
+PS
+zoe@hotmail.com
+Microsoft Graph reaches the mailbox without IMAP, and brings its calendar and contacts too. The account starts again through it: its mail comes down from the server.
+Yesterday
+Ana Lima
+AL | Use Microsoft Graph | Cancel
+Search Folders | Sound mix, version 3
+Last week
+CG
+JW
+Two weeks ago
+SO
+
+## 93 SubscribeCalendar
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Today
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2
+Subscribe to a calendar
+Zoe Park
+ZP
+Storyboard review on Thursday
+With an app password, Google lets mail apps read mail only, not the calendar. Its secret address shows it here, read-only: in Google Calendar's settings on the web, pick your calendar, then Integrate calendar, and copy the secret address in iCal format. Anyone who has that address can read the calendar.
+Junk Email | 1
+PS
+Open Google Calendar's settings
+Paste the calendar's link (iCal or webcal://). It shows beside yours, read-only, and is read again every few hours.
+Yesterday
+Ana Lima | webcal://example.com/calendar.ics
+AL
+Search Folders | Sound mix, version 3
+Name (optional)
+zoe@gmail.com
+Last week
+Subscribe | Cancel
+CG
+JW
+Two weeks ago
+SO
+
+## 94 Event
+Home | Send / Receive | View
+New mail | Delete | Archive | Report junk | Move to | Quick steps | Rules | Reply | Reply all | Forward | Mark unread
+Favorites | Inbox | Re: Storyboard review on Thursday
+Inbox | 2 | 7 items · 2 unread
+Sam Okafor | <sam@studio.example>
+SO | Wed Oct 14 11:48
+All | Unread | Flagged | Has files | To: | Zoe Park | ; | Riley Moreno
+Delete | Busy | None | Private | Reply | Forward
+Today
+Storyboard review
+riley@studio.example (sample)
+Works for me. I'll book the small screening room from 2 pm and set up the projector. /  / Sam
+SO
+Inbox | 2 | Thu Oct 15 14:00 – 15:30
+You accepted | Change response
+Zoe Park
+ZP
+Storyboard review on Thursday
+Screening room
+Junk Email | 1 | Work
+PS
+Revised frames for scenes 4 to 7, and the colour key.
+Yesterday
+Ana Lima
+AL | Guests
+Search Folders | Sound mix, version 3
+Organizer
+ZP | Zoe Park
+Last week
+Accepted: 2
+CG
+Riley Moreno
+RM
+Required
+Sam Okafor
+SO
+Required
+JW
+Edit | Close
+Two weeks ago
+SO
+

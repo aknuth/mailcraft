@@ -77,14 +77,18 @@ pub(super) fn msi_step(file: &Path) -> String {
 
 /// The PowerShell step unzipping the portable zip over `dir` (its one top folder's contents).
 /// The zip goes only once it's copied in, as the MSI goes only once installed: one that can't
-/// be unpacked or copied stays, to be tried again rather than downloaded again.
+/// be unpacked or copied stays, to be tried again rather than downloaded again. A file in use is
+/// tried again for half a minute: Windows may hold the exe a moment after MailCraft has ended
+/// (Defender looking at it), and copied once, the update failed and the old version reopened.
+/// A copy refused for good (no permission) isn't an `IOException`, and fails at once.
 pub(super) fn portable_step(zip: &Path, dir: &Path) -> String {
     let tmp = dir.join(".mailcraft-update");
     format!(
         "$t = {t}; $ok = $false; Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; \
          try {{ Expand-Archive -LiteralPath {z} -DestinationPath $t -Force -ErrorAction Stop; \
          $top = Get-ChildItem -LiteralPath $t -Directory | Select-Object -First 1; \
-         if ($top) {{ Copy-Item -Path (Join-Path $top.FullName '*') -Destination {d} -Recurse -Force -ErrorAction Stop; $ok = $true }} }} \
+         if ($top) {{ $n = 0; while (-not $ok) {{ try {{ Copy-Item -Path (Join-Path $top.FullName '*') -Destination {d} -Recurse -Force -ErrorAction Stop; $ok = $true }} \
+         catch [System.IO.IOException] {{ $n++; if ($n -ge 60) {{ throw }}; Start-Sleep -Milliseconds 500 }} }} }} }} \
          catch {{ Write-Output $_ }}; \
          Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; \
          if ($ok) {{ Remove-Item -LiteralPath {z} -ErrorAction SilentlyContinue }}",
@@ -138,7 +142,8 @@ const WAIT_SECS: u32 = 120;
 /// writing a transcript to `log`.
 fn windows_helper(pid: u32, step: &str, exe: &Path, restart: bool, log: &Path) -> Result<(), String> {
     let script = windows_script(pid, step, exe, restart, log, WAIT_SECS);
-    let mut cmd = std::process::Command::new("powershell.exe");
+    // By its full path: by name, it was looked for in MailCraft's own folder first.
+    let mut cmd = std::process::Command::new(crate::windows_programs::path(r"WindowsPowerShell\v1.0\powershell.exe"));
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", &script]);
     #[cfg(windows)]
     {
@@ -154,10 +159,17 @@ fn windows_helper(pid: u32, step: &str, exe: &Path, restart: bool, log: &Path) -
 /// restarting) start `exe`, with a transcript in `log`. Nothing is installed while `pid` still
 /// runs: files copied over a running MailCraft would leave some new and some old (as
 /// craft-libs' updater, which stages everything before it replaces anything).
+///
+/// `Wait-Process` can fail at once rather than wait (issue #472: twice on a tester's Windows, the
+/// update put off in the second MailCraft closed, why hidden): what it says is written to the
+/// transcript, and MailCraft is looked for every quarter second until the time is up, which needs
+/// no handle to its process.
 pub(super) fn windows_script(pid: u32, step: &str, exe: &Path, restart: bool, log: &Path, wait: u32) -> String {
     let start = if restart { format!("; Start-Process -FilePath {}", ps_quote(&exe.display().to_string())) } else { String::new() };
     format!(
-        "Start-Transcript -LiteralPath {} -Force | Out-Null; Wait-Process -Id {pid} -Timeout {wait} -ErrorAction SilentlyContinue; \
+        "Start-Transcript -LiteralPath {} -Force | Out-Null; $end = (Get-Date).AddSeconds({wait}); \
+         try {{ Wait-Process -Id {pid} -Timeout {wait} -ErrorAction Stop }} catch {{ Write-Output ('Wait-Process: ' + $_) }}; \
+         while ((Get-Process -Id {pid} -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 250 }}; \
          if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ Write-Output 'MailCraft is still running: the update waits for next time' }} \
          else {{ {step}{start} }}; Stop-Transcript | Out-Null",
         ps_quote(&log.display().to_string())
@@ -217,7 +229,8 @@ pub(super) fn replace_appimage(new: &Path, path: &Path) -> Result<(), String> {
                 use std::os::unix::fs::PermissionsExt;
                 file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
             }
-            file.sync_all()
+            // On a Mac, a network share refuses the full flush Rust asks for there: a plain one.
+            craft_atomic::sync_file(&file)
         })
         .map_err(|e| format!("couldn't write beside {} ({e})", path.display()));
     drop(file);

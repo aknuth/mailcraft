@@ -51,6 +51,65 @@ fn held(s: &Session, account: &str, folder: &str) -> Vec<(String, bool, bool, Ve
     st.messages.iter().map(|m| (m.subject.clone(), m.flags.seen, m.flags.flagged, m.flags.keywords.clone())).collect()
 }
 
+/// Moved to another server from a window of its own: the window closes once the message is gone,
+/// not while its copy is on its way, nor when that server won't take it (found in
+/// GHSA-j6hp-9m89-5m2c's thirtieth review). One moved from the list leaves its window alone.
+#[test]
+fn a_window_closes_once_its_message_is_on_the_other_server() {
+    for window in [true, false] {
+        let (mut s, file, server, [first, _]) = two_accounts(&format!("across-window-{window}"));
+        s.run("list.open", &json!({"key": first.to_id()})).unwrap();
+        s.run("mail.copy", &json!({"folder": "INBOX", "account": file})).unwrap();
+        s.run("folder.open", &json!({"account": file, "folder": "INBOX"})).unwrap();
+        let there = s.list[0].key.clone();
+        s.run("message.popOut", &json!({"key": there.to_id()})).unwrap();
+        s.run("folder.open", &json!({"account": server, "folder": "INBOX"})).unwrap();
+        s.take_jobs();
+        let mv = |s: &mut Session| {
+            if window {
+                s.stand_in(&there);
+                s.run("mail.move", &json!({"folder": "Trash", "account": server})).unwrap();
+                s.stand_back();
+            } else {
+                s.run("folder.open", &json!({"account": file, "folder": "INBOX"})).unwrap();
+                s.run("list.selectAll", &json!({})).unwrap();
+                s.run("mail.move", &json!({"folder": "Trash", "account": server})).unwrap();
+            }
+            assert!(s.take_jobs().iter().any(|j| matches!(j, Job::FileCopies { .. })));
+        };
+        let filed = |s: &mut Session, done, failed| {
+            s.apply(Event::CopiesFiled { account: server.clone(), folder: "Trash".into(), done, failed, moved: true })
+        };
+        mv(&mut s);
+        assert_eq!(s.windows.len(), 1, "on its way");
+        filed(&mut s, vec![], vec![(there.clone(), "the mailbox is full".into())]);
+        assert_eq!(s.windows.len(), 1, "it stays, and its window");
+        mv(&mut s);
+        filed(&mut s, vec![there.clone()], vec![]);
+        assert!(held(&s, &file, "INBOX").is_empty());
+        assert_eq!(s.windows.is_empty(), window);
+    }
+}
+
+/// Moved to a data file from its window before it was downloaded: the window closes once it's
+/// come and gone there. Copied, it stays (found in GHSA-j6hp-9m89-5m2c's thirty-first review).
+#[test]
+fn a_window_closes_once_its_message_came_and_was_filed() {
+    for command in ["mail.move", "mail.copy"] {
+        let (mut s, file, _, [_, second]) = two_accounts(&format!("across-window-later-{command}"));
+        s.run("message.popOut", &json!({"key": second.to_id()})).unwrap();
+        s.stand_in(&second);
+        s.run(command, &json!({"folder": "INBOX", "account": file})).unwrap();
+        s.stand_back();
+        assert!(s.transfers.len() == 1 && s.windows.len() == 1, "waited for");
+        s.apply(Event::Body { key: second.clone(), raw: SECOND.to_vec() });
+        assert_eq!(held(&s, &file, "INBOX").len(), 1);
+        let moved = command == "mail.move";
+        assert_eq!(s.gone_from_folder(&second), moved);
+        assert_eq!(s.windows.is_empty(), moved, "{command}");
+    }
+}
+
 /// Moved into a data file's folder: the message is there, as it was marked and with its source,
 /// and deleted on its server only then. One not downloaded yet is asked for, stays where it is
 /// until it's here, and goes over when it comes.
@@ -377,4 +436,49 @@ fn a_failed_copy_names_the_folder_as_shown() {
     s.apply(Event::CopiesFiled { account: server.clone(), folder: "Entw&APw-rfe".into(), done: vec![], failed, moved: false });
     let said = s.notices.last().map(|n| n.text.clone()).unwrap_or_default();
     assert!(said.contains("copied to Entwürfe") && !said.contains("&APw-"), "{said}");
+}
+
+/// A rule for one account's mail moves it into another account's folder, as Outlook's can: its
+/// copy is filed there with what the rules marked, then deleted where it came; one not
+/// downloaded yet goes when it is. (The folder was looked for in the mail's own account, so
+/// nothing moved, and the Rules dialog made the rule the folder's account's.)
+#[test]
+fn a_rule_moves_mail_into_another_accounts_folder() {
+    let (mut s, file, server, [first, second]) = two_accounts("across-rule");
+    let rule = json!({
+        "name": "To the file", "account": server,
+        "conditions": [{"if": "from", "value": "x.example"}],
+        "actions": [{"do": "markRead"}, {"do": "moveToAccount", "value": {"account": file, "folder": "Kept"}}],
+    });
+    s.run("rules.set", &json!({"rules": [rule]})).unwrap();
+    let r = s.run("rules.run", &json!({"inbox": true})).unwrap();
+    assert_eq!(r["matched"].as_u64(), Some(2), "{r}");
+    assert_eq!(held(&s, &file, "Kept"), [("First".to_string(), true, true, vec!["work".to_string()])]);
+    let jobs = s.take_jobs();
+    assert!(
+        jobs.iter().any(
+            |j| matches!(j, Job::Apply { account, op: Op::Expunge { keys } } if account == &server && keys.as_slice() == std::slice::from_ref(&first))
+        ),
+        "deleted where it came: {jobs:?}"
+    );
+    assert!(jobs.iter().any(|j| matches!(j, Job::FetchBody { key } if key == &second)), "{jobs:?}");
+    // The other comes: filed, marked read by the rule.
+    s.apply(Event::Body { key: second.clone(), raw: SECOND.to_vec() });
+    let kept = held(&s, &file, "Kept");
+    assert_eq!(kept.iter().map(|m| (m.0.as_str(), m.1)).collect::<Vec<_>>(), [("Second", true), ("First", true)]);
+
+    // A folder of the mail's own account, named with it: moved there as ever.
+    let (mut s, _, server, [first, _]) = two_accounts("across-rule-own");
+    let rule = json!({
+        "name": "Away", "conditions": [{"if": "from", "value": "ana@"}],
+        "actions": [{"do": "moveToAccount", "value": {"account": server, "folder": "Trash"}}],
+    });
+    s.run("rules.set", &json!({"rules": [rule]})).unwrap();
+    s.run("rules.run", &json!({"inbox": true})).unwrap();
+    let jobs = s.take_jobs();
+    assert!(
+        jobs.iter()
+            .any(|j| matches!(j, Job::Apply { op: Op::Move { keys, to }, .. } if to == "Trash" && keys.as_slice() == std::slice::from_ref(&first))),
+        "{jobs:?}"
+    );
 }

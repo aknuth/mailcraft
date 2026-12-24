@@ -66,11 +66,11 @@ pub enum TodoGroup {
 }
 
 impl TodoGroup {
-    /// The group of something due on `day` (a local day), seen on `today`. Weeks begin on
-    /// Monday.
-    pub fn of(day: Option<i64>, today: i64) -> TodoGroup {
+    /// The group of something due on `day` (a local day), seen on `today`, weeks beginning on
+    /// the weekday `first_day` (0 Monday … 6 Sunday, issue #444).
+    pub fn of(day: Option<i64>, today: i64, first_day: u32) -> TodoGroup {
         let Some(day) = day else { return TodoGroup::NoDate };
-        let week_end = today.saturating_sub(i64::from(mailcraft_model::dates::weekday_index(today))).saturating_add(7);
+        let week_end = mailcraft_model::dates::week_start(today, first_day).saturating_add(7);
         match day.saturating_sub(today) {
             i64::MIN..=-1 => TodoGroup::Overdue,
             0 => TodoGroup::Today,
@@ -190,7 +190,14 @@ impl Session {
                 }
             }
         }
-        let Some(next) = self.todo.stale.pop_first() else { return false };
+        // A folder whose marks are still being written is read once they're on disk, as the
+        // window reads no such folder (`Store::marks_waiting_for`): reading it now held the frame
+        // up to ten seconds for them on a slow disk, then read the folder as it was, a message
+        // just marked complete back on the list.
+        let store = self.store.clone();
+        let waiting = |k: &(String, String)| store.as_ref().is_some_and(|s| s.marks_waiting_for(&k.0, Some(&k.1)));
+        let Some(next) = self.todo.stale.iter().find(|k| !waiting(k)).cloned() else { return !self.todo.stale.is_empty() };
+        self.todo.stale.remove(&next);
         // A folder's flagged mail with a reminder in it, read or gone (gap 9): the Reminders
         // window works its list out again at once, not at its next look.
         let reminds = |s: &Session, list: &[SharedSummary]| list.iter().any(|m| s.message_reminder(m).is_some());
@@ -233,7 +240,12 @@ impl Session {
             }
             for t in p.tasks.iter().map(|t| &t.task).filter(|t| !t.is_done()) {
                 let due = t.due.map(|d| d.div_euclid(86_400));
-                out.push(TodoItem { what: TodoWhat::Task { uid: t.uid.clone() }, title: t.title.clone(), due, group: TodoGroup::of(due, today) });
+                out.push(TodoItem {
+                    what: TodoWhat::Task { uid: t.uid.clone() },
+                    title: t.title.clone(),
+                    due,
+                    group: TodoGroup::of(due, today, self.clock.first_day),
+                });
             }
         }
         for ((account, _), list) in &self.todo.read {
@@ -246,10 +258,34 @@ impl Session {
                 // flagged (issue #163); its `[tags]` kept. One that's all prefix stays as it is.
                 let bare = mailcraft_model::thread::without_prefixes(&m.subject);
                 let title = if bare.trim().is_empty() { m.subject.clone() } else { bare };
-                out.push(TodoItem { what: TodoWhat::Mail { key: m.key.clone() }, title, due, group: TodoGroup::of(due, today) });
+                out.push(TodoItem {
+                    what: TodoWhat::Mail { key: m.key.clone() },
+                    title,
+                    due,
+                    group: TodoGroup::of(due, today, self.clock.first_day),
+                });
             }
         }
         out.sort_by_cached_key(|i| (i.group, i.due, i.title.to_lowercase()));
+        out
+    }
+
+    /// The To-Do Bar's appointments overlapping `[from, to)`, by start, as [`Session::agenda`]
+    /// has them, of the user's own calendars only (issue #205). A colleague's calendar opened
+    /// here, or listed with the user's as someone else's, and their free/busy time stay in the
+    /// Calendar: a colleague's holiday was listed under Today as if it were the user's own.
+    ///
+    /// The accounts' own calendars whether they're ticked in the Calendar or not, as Outlook's
+    /// bar shows them (issue #433): one unticked there to look at colleagues' alone emptied the
+    /// bar. A calendar subscribed to by its link (holidays) as it's ticked: one hidden for its
+    /// noise stays hidden.
+    pub fn todo_appointments(&self, from: i64, to: i64) -> Vec<AgendaItem> {
+        let mut out = self.agenda_where(from, to, |account, cal| {
+            !cal.foreign
+                && mailcraft_model::pim::shared_calendar_owner(&cal.id).is_none()
+                && (!mailcraft_model::pim::is_web_calendar(&cal.id) || self.calendar_shown(account, &cal.id))
+        });
+        out.sort_by(|a, b| (b.all_day, a.start, &a.summary).cmp(&(a.all_day, b.start, &b.summary)));
         out
     }
 

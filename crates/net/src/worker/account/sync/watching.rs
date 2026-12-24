@@ -6,10 +6,22 @@
 
 use super::*;
 
+/// How many times an Exchange account told which folders change asks what did in the time between
+/// two looks at its Inbox: every 30 seconds, as the two minutes and the full sync and calendars
+/// around them made mail wait four minutes (issue #145). An ask is one small request; what it
+/// names is read then, the Inbox with it when mail came there.
+const ASKS_PER_LOOK: u32 = 4;
+
 impl Worker {
-    /// Look for new mail: the Inbox, then (Exchange) the folders the server says changed.
+    /// Look for new mail: the Inbox when its look is due, then (Exchange) the folders the server
+    /// says changed.
     pub(crate) fn look_for_mail(&mut self) {
-        let mut folders: Vec<String> = self.inbox().into_iter().collect();
+        let inbox_due = self.looked.is_none_or(|t| t.elapsed() >= self.look_every());
+        let mut folders: Vec<String> = Vec::new();
+        if inbox_due {
+            folders.extend(self.inbox());
+            self.looked = Some(Instant::now());
+        }
         for f in self.watched_changes() {
             if !folders.contains(&f) {
                 folders.push(f);
@@ -21,7 +33,26 @@ impl Worker {
             }
             self.sync_one(&f);
         }
-        self.looked = Some(Instant::now());
+    }
+
+    /// How long between two looks at the Inbox: the account's set times, or two minutes.
+    fn look_every(&self) -> Duration {
+        self.check_every().unwrap_or_else(|| poll_every(&self.acc.id))
+    }
+
+    /// When the next look for new mail is due: the Inbox's time since it was last read (what's
+    /// done meanwhile doesn't put it off, issue #145: each job started the two minutes over, and an
+    /// account in use waited for its full sync), or sooner the subscription's ask, on an Exchange
+    /// account left to itself. Now when the Inbox was never read.
+    pub(crate) fn look_due(&self) -> Instant {
+        let now = Instant::now();
+        let every = self.look_every();
+        let inbox = self.looked.and_then(|t| t.checked_add(every)).unwrap_or(now);
+        let ask = match (&self.ews_watch, self.asked) {
+            (Some(_), Some(at)) if self.check_every().is_none() => at.checked_add(every / ASKS_PER_LOOK),
+            _ => None,
+        };
+        ask.map_or(inbox, |ask| ask.min(inbox))
     }
 
     /// How long a subscription lasts between looks: three looks' time, half an hour at least.
@@ -43,6 +74,7 @@ impl Worker {
             Ok(w) => {
                 self.ews_watch = Some(w);
                 self.watch_refused = None;
+                self.asked = Some(Instant::now());
             }
             Err(e) => {
                 log::info!("{}: the server won't say which folders changed ({e}): the Inbox is looked at alone", self.acc.id);
@@ -62,6 +94,7 @@ impl Worker {
             self.watch_from_now();
             return Vec::new();
         }
+        self.asked = Some(Instant::now());
         let changed = match (&self.conn, self.ews_watch.as_mut()) {
             (Some(Conn::Ews(c)), Some(w)) => c.changed(w),
             _ => return Vec::new(),
@@ -75,6 +108,15 @@ impl Worker {
                 return Vec::new();
             }
         };
+        // The calendar (or contacts, tasks, notes) changed elsewhere, an appointment made in OWA
+        // (issue #388): that folder read next, not at the next full sync, ten minutes and more on;
+        // by the pass under way, if it read it already ([`crate::ews_pim::Pass::again`]).
+        let pim = self.ews_watch.as_ref().map(|w| w.pim.as_slice()).unwrap_or_default();
+        let changed: Vec<crate::ews::PimFolder> = pim.iter().filter(|(_, id)| ids.contains(id)).map(|(f, _)| *f).collect();
+        if !changed.is_empty() {
+            log::info!("{}: the calendars or contacts changed on the server: {changed:?}", self.acc.id);
+            self.pim_changes(&changed);
+        }
         let mut paths: Vec<String> = Vec::new();
         for id in ids {
             let Some(path) = self.jstate.mailboxes.iter().find(|(_, v)| **v == id).map(|(p, _)| p.clone()) else { continue };
@@ -86,6 +128,15 @@ impl Worker {
             log::info!("{}: {} folders changed on the server", self.acc.id, paths.len());
         }
         paths
+    }
+
+    /// Note that the mailbox's own `folders` changed (issue #388): read by the next pass.
+    pub(crate) fn pim_changes(&mut self, folders: &[crate::ews::PimFolder]) {
+        for f in folders {
+            if !self.pim_changed.contains(f) {
+                self.pim_changed.push(*f);
+            }
+        }
     }
 
     /// Between two steps of an Exchange account's calendars and contacts: what's opened or
@@ -102,14 +153,16 @@ impl Worker {
                 for j in send_receive {
                     self.handle(j);
                 }
+                // Send / Receive reads the calendar and contacts too (issue #388): the pass under
+                // way reads again those it read already.
+                self.pim_changes(&crate::ews::PimFolder::ALL);
                 if self.conn.is_some() && !self.closed {
                     self.sync_all(rx);
                 }
                 return;
             }
         }
-        let every = self.check_every().unwrap_or_else(|| poll_every(&self.acc.id));
-        if self.conn.is_some() && self.looked.is_none_or(|t| t.elapsed() >= every) {
+        if self.conn.is_some() && Instant::now() >= self.look_due() {
             self.look_for_mail();
         }
     }

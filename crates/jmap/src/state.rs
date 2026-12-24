@@ -16,6 +16,13 @@ pub struct State {
     /// newest window while the server has them there.
     #[serde(default)]
     pub found: BTreeMap<String, Vec<u32>>,
+    /// Microsoft Graph's delta links (issue #460), by folder id: asked, each says what changed
+    /// in its folder since the last ask.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub deltas: BTreeMap<String, String>,
+    /// The server refused a delta query on this run: its folders are listed whole.
+    #[serde(skip)]
+    pub delta_refused: bool,
     #[serde(skip)]
     pub(super) numbers: HashMap<u32, String>,
 }
@@ -46,6 +53,11 @@ impl State {
         self.ids.insert(id.to_string(), self.next);
         self.numbers.insert(self.next, id.to_string());
         self.next
+    }
+
+    /// The number a message id was given, if any (none given here).
+    pub fn number_of(&self, id: &str) -> Option<u32> {
+        self.ids.get(id).copied()
     }
 
     pub fn id(&self, n: u32) -> Option<&str> {
@@ -163,12 +175,19 @@ pub fn fill_from_source(m: &mut Summary, raw: &[u8]) {
         (m.in_reply_to, m.references) = (full.in_reply_to, full.references);
     }
     m.bulk = m.bulk || full.bulk;
+    if m.list_id.is_empty() {
+        m.list_id = full.list_id;
+    }
     m.reaction = full.reaction;
     // A draft's header as Graph and EWS list it may leave out the message it forwards.
     if !full.forward_of.is_empty() {
         m.forward_of = full.forward_of;
     }
     m.importance = if m.importance != 0 { m.importance } else { full.importance };
+    // A meeting's mail, as its calendar says (its header alone often doesn't, issue #424).
+    if !full.meeting.is_none() {
+        m.meeting = full.meeting;
+    }
     if m.size == 0 {
         m.size = u32::try_from(raw.len()).unwrap_or(u32::MAX);
     }

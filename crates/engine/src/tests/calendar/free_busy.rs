@@ -6,7 +6,7 @@ use mailcraft_model::pim::free_busy::{Busy, FreeBusyAnswer};
 use mailcraft_model::pim::{CalendarInfo, shared_calendar_id};
 
 use super::*;
-use crate::{AgendaItem, FreeBusyState, Module};
+use crate::{AgendaItem, FreeBusyState, GuestTimes, Module};
 
 pub(super) const ANA: &str = "ana@contoso.example";
 
@@ -156,6 +156,45 @@ fn a_week_far_off_is_asked_for_at_once_and_a_failure_is_said_and_tried_again() {
     assert_eq!(asked(&mut s).len(), 1);
 }
 
+/// Issue #322: a meeting's Scheduling Assistant asking for a colleague's times on another week
+/// (its day) while the calendar shows theirs. Each answer took the place of the other's, so each
+/// asked again, without end: the Work week drew their times and none, by turns, as fast as the
+/// server answered, until MailCraft was restarted. Each keeps its own now, asked once.
+#[test]
+fn the_scheduling_assistant_and_the_calendar_dont_take_each_others_times() {
+    let (mut s, account, id) = with_ana("free-busy-two-askers");
+    s.module = Module::Calendar;
+    s.want_guest_times(&account, &[ANA.to_string()], day("2026-12-14"));
+    let mut jobs = 0;
+    let mut drawn = Vec::new();
+    for _ in 0..40 {
+        s.clock.now += 2;
+        s.tick();
+        for (acc, people, from, to) in asked(&mut s) {
+            jobs += 1;
+            // Busy every day of what's asked, 09:00 to 10:00.
+            let busy = (0..(to - from) / 86_400)
+                .map(|d| Busy {
+                    start: from + d * 86_400 + 9 * 3600,
+                    end: from + d * 86_400 + 10 * 3600,
+                    show_as: ShowAs::Busy,
+                    ..Default::default()
+                })
+                .collect();
+            let answers = vec![FreeBusyAnswer { email: people[0].clone(), busy, error: None, work: None }];
+            s.apply(Event::FreeBusy { account: acc, from, to, answers });
+        }
+        drawn.push(ana_items(&s).len());
+    }
+    assert!(jobs <= 2, "asked {jobs} times");
+    assert!(drawn.iter().all(|n| *n == 7), "the week's times, every frame: {drawn:?}");
+    assert_eq!(s.free_busy_state(&account, &id), Some(FreeBusyState::Shown));
+    match s.guest_times(&account, ANA) {
+        GuestTimes::Known { from, to, .. } => assert!(from <= at("2026-12-14T00:00:00Z") && to >= at("2026-12-15T00:00:00Z")),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn a_hidden_calendar_and_the_month_view_ask_no_more_than_needed() {
     let (mut s, account, id) = with_ana("free-busy-month");
@@ -234,4 +273,81 @@ fn a_colleagues_work_hours_come_with_their_times() {
     // The user's own calendar keeps the user's.
     let own = s.pim[&account].calendars.iter().find(|c| !c.free_busy).map(|c| c.id.clone()).unwrap();
     assert_eq!(s.calendar_work_spans(&account, &own, wednesday.0, wednesday.1), [(at("2026-11-04T08:00:00Z"), at("2026-11-04T17:00:00Z"))]);
+}
+
+/// Issue #242: a colleague's free/busy time from an account whose CalDAV server schedules
+/// meetings (RFC 6638: SOGo, Stalwart, Nextcloud), as from an Exchange one: their calendar opens,
+/// alone or in a group, and their times are asked of the account's server while it's shown. One
+/// that doesn't schedule (Radicale) can't, and says why.
+#[test]
+fn a_calendar_server_that_schedules_gives_colleagues_times() {
+    let mut s = Session::open(Some(temp("free-busy-caldav")), mailcraft_model::dates::Clock::new(at("2026-11-04T12:00:00Z"), 0));
+    let added = s.run("account.add", &json!({"email": "zoe@example.org", "username": "zoe", "password": "pw", "dav": "https://dav.example.org/"}));
+    let account = added.unwrap()["account"].as_str().unwrap().to_string();
+    let own = "https://dav.example.org/calendars/zoe/personal/".to_string();
+    let synced = |s: &mut Session, schedules: bool| {
+        let sync = mailcraft_model::pim::DavSync {
+            caldav_home: Some("https://dav.example.org/calendars/zoe/".into()),
+            calendars: Some(vec![CalendarInfo { id: own.clone(), name: "Personal".into(), ..Default::default() }]),
+            auto_schedule: Some(schedules),
+            checked: s.clock.now,
+            ..Default::default()
+        };
+        s.apply(Event::DavSynced { account: account.clone(), sync: Box::new(sync) });
+    };
+    // Not known yet, or known not to schedule: refused, saying why.
+    let refused = s.run("calendar.openShared", &json!({"email": ANA})).unwrap_err().to_string();
+    assert!(refused.contains("schedules meetings"), "{refused}");
+    synced(&mut s, false);
+    assert!(!s.opens_others(&account));
+    assert!(s.run("calendar.openShared", &json!({"email": ANA})).is_err());
+
+    // A server that schedules: her calendar opens, of her times alone; nothing of hers to read.
+    synced(&mut s, true);
+    assert!(s.opens_others(&account));
+    s.take_jobs();
+    let r = s.run("calendar.openShared", &json!({"email": "Ana@Contoso.example"})).unwrap();
+    let id = shared_calendar_id(ANA);
+    assert_eq!((r["account"].as_str(), r["calendar"].as_str()), (Some(account.as_str()), Some(id.as_str())));
+    let cal = s.pim[&account].calendars.iter().find(|c| c.id == id).cloned().unwrap();
+    assert!(cal.free_busy && cal.read_only && cal.foreign && cal.name == ANA, "{cal:?}");
+    assert!(!s.take_jobs().iter().any(|j| matches!(j, Job::ReadShared { .. } | Job::SyncDav { .. })));
+
+    // On screen: asked of this account's server.
+    s.cal_day = Some(day("2026-11-04"));
+    s.module = Module::Calendar;
+    s.tick();
+    let jobs = asked(&mut s);
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    assert_eq!((jobs[0].0.as_str(), jobs[0].1.clone()), (account.as_str(), vec![ANA.to_string()]));
+
+    // The next sync knows nothing of her: her calendar stays.
+    synced(&mut s, true);
+    assert!(s.pim[&account].calendars.iter().any(|c| c.id == id));
+
+    // A group: each one's times, Ana's calendar not opened twice.
+    s.run("calendar.groupCreate", &json!({"name": "Team", "members": "ana@contoso.example, ben@contoso.example"})).unwrap();
+    let ids: Vec<&str> = s.pim[&account].calendars.iter().filter(|c| c.free_busy).map(|c| c.id.as_str()).collect();
+    let ben = shared_calendar_id("ben@contoso.example");
+    assert_eq!(ids, [id.as_str(), ben.as_str()]);
+    s.run("calendar.groupDelete", &json!({"name": "Team"})).unwrap();
+    assert!(s.pim[&account].calendars.iter().all(|c| !c.free_busy), "closed with the group");
+}
+
+/// Found in the eighth review: a colleague's times through an account kept from AI agents went
+/// into an agent's calendar (its PDF), their subjects and places with them. An agent's command
+/// sees none of them; the user's calendar has them as before.
+#[test]
+fn an_agent_sees_no_times_through_an_account_kept_from_it() {
+    let (mut s, account, _) = with_ana("free-busy-agents-kept");
+    s.module = Module::Calendar;
+    s.tick();
+    let (_, _, from, to) = asked(&mut s)[0].clone();
+    answer(&mut s, &account, (from, to), vec![busy("2026-11-04T09:00", "2026-11-04T10:00", ShowAs::Busy, "Board")], None);
+    s.run("options.agents", &json!({"on": true})).unwrap();
+    s.run("options.agentsAccount", &json!({"account": account, "on": false})).unwrap();
+    assert_eq!(ana_items(&s).iter().map(|i| i.summary.as_str()).collect::<Vec<_>>(), ["Board"]);
+    s.for_agent.set(true);
+    assert!(ana_items(&s).is_empty());
+    s.for_agent.set(false);
 }

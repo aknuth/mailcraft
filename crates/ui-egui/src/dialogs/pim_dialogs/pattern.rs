@@ -38,13 +38,13 @@ pub(super) fn repeat_of(p: &Pattern) -> Repeat {
     }
 }
 
-/// After the Repeat list: the pattern follows the choice (a new one for another frequency, none
-/// for Never or a rule kept as it is).
-pub(super) fn follow_choice(f: &mut EventForm) {
+/// After the Repeat list: the pattern follows the choice (a new one for another frequency, its
+/// weeks from the calendar's `first_day`; none for Never or a rule kept as it is).
+pub(super) fn follow_choice(f: &mut EventForm, first_day: u32) {
     match freq_of(&f.repeat) {
         Some(freq) if f.pattern.as_ref().is_none_or(|p| p.freq != freq) => {
             let end = f.pattern.as_ref().map(|p| p.end).unwrap_or_default();
-            f.pattern = Some(Pattern { end, ..Pattern::new(freq) });
+            f.pattern = Some(Pattern { end, week_start: first_day, ..Pattern::new(freq) });
         }
         Some(_) => {}
         None => f.pattern = None,
@@ -63,7 +63,7 @@ pub(super) fn rows(ui: &mut Ui, t: &Tokens, f: &mut EventForm) {
         PatternFreq::Yearly => "years",
     };
     form_row(ui, t, true, None, "Repeats every", |ui| {
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), crate::bidi::row_from_start(egui::Align::Center), |ui| {
             ui.add(egui::DragValue::new(&mut p.interval).range(1..=PATTERN_MAX)).accessible_name(tl!("Repeats every"));
             ui.label(crate::i18n::tc("interval", unit));
         });
@@ -71,9 +71,11 @@ pub(super) fn rows(ui: &mut Ui, t: &Tokens, f: &mut EventForm) {
     match p.freq {
         PatternFreq::Daily => {}
         PatternFreq::Weekly => form_row(ui, t, true, None, "On these days", |ui| {
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), crate::bidi::row_from_start(egui::Align::Center), |ui| {
                 let start = dates::weekday_index(day);
-                for (i, name) in (0u32..).zip(dates::WEEKDAYS) {
+                // From the week's first day (issue #444).
+                for i in dates::week_days(super::date_pick::first_day(ui.ctx())) {
+                    let name = dates::WEEKDAYS.get(i as usize).copied().unwrap_or("");
                     // None picked: the start's.
                     let on = p.days.contains(&i) || (p.days.is_empty() && i == start);
                     if ui.selectable_label(on, tl!(name)).clicked() {
@@ -117,11 +119,11 @@ pub(super) fn rows(ui: &mut Ui, t: &Tokens, f: &mut EventForm) {
                 p.nth = None;
             }
             form_row(ui, t, true, None, "Which day", |ui| {
-                ui.allocate_ui_with_layout(vec2(300.0, FIELD_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(300.0, FIELD_H), crate::bidi::row_from_start(egui::Align::Center), |ui| {
                     let r = egui::ComboBox::from_id_salt("event-repeat-day")
                         .width(294.0)
                         .selected_text(label(p.nth))
-                        .show_ui(ui, |ui| {
+                        .show_choices(ui, |ui| {
                             for c in choices.iter().copied() {
                                 ui.selectable_value(&mut p.nth, c, label(c));
                             }
@@ -136,7 +138,7 @@ pub(super) fn rows(ui: &mut Ui, t: &Tokens, f: &mut EventForm) {
     // When it ends: a list, and the count or the last day beside it, on one line (the form stays
     // short enough to keep its buttons in view).
     form_row(ui, t, true, None, "Series ends", |ui| {
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), FIELD_H), crate::bidi::row_from_start(egui::Align::Center), |ui| {
             // A month on, as a first guess.
             if until_text.trim().is_empty() {
                 *until_text = dates::day_string(day.saturating_add(30));
@@ -154,7 +156,7 @@ pub(super) fn rows(ui: &mut Ui, t: &Tokens, f: &mut EventForm) {
             let r = egui::ComboBox::from_id_salt("event-repeat-end")
                 .width(110.0)
                 .selected_text(label(&p.end))
-                .show_ui(ui, |ui| {
+                .show_choices(ui, |ui| {
                     for c in choices {
                         let on = std::mem::discriminant(&c) == std::mem::discriminant(&p.end);
                         if ui.selectable_label(on, label(&c)).clicked() {

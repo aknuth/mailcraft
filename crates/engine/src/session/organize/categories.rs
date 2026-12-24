@@ -32,6 +32,25 @@ pub(super) fn checked_name<'n>(name: &'n str, max: usize, what: &str) -> Result<
 }
 
 impl Session {
+    /// The categories a new profile starts with, still as they started (English, issue #235),
+    /// named in the window's language ([`crate::MailWords::categories`]): their keywords, and
+    /// so the mail they're on, stay. Any one changed, renamed or taken away, they're the user's
+    /// and are left as they are. Whether they were renamed.
+    pub fn name_default_categories(&mut self) -> bool {
+        let defaults = mailcraft_model::organize::default_categories();
+        if self.prefs.categories != defaults {
+            return false;
+        }
+        let names = self.mail_words.categories.clone();
+        if names.iter().zip(&defaults).all(|(n, d)| *n == d.name) || names.iter().any(|n| n.trim().is_empty()) {
+            return false;
+        }
+        for (c, name) in self.prefs.categories.iter_mut().zip(names) {
+            c.name = name.trim().chars().take(100).collect();
+        }
+        true
+    }
+
     /// The category called `name` (any case).
     pub fn category(&self, name: &str) -> Option<&Category> {
         self.prefs.categories.iter().find(|c| c.name.eq_ignore_ascii_case(name.trim()))
@@ -138,7 +157,17 @@ impl Session {
         };
         let color = color.map_or_else(|| u8::try_from(self.prefs.categories.len() % 8).unwrap_or(0), |c| c % 8);
         self.prefs.categories.push(Category { name: name.to_string(), keyword: keyword.clone(), color });
+        self.categories_renamed();
         Ok(serde_json::json!({ "created": name, "keyword": keyword, "color": color }))
+    }
+
+    /// Put the category last in the list at place `at` instead (the end when past it): one put
+    /// back where it was.
+    pub(crate) fn place_last_category(&mut self, at: usize) {
+        if let Some(c) = self.prefs.categories.pop() {
+            let at = at.min(self.prefs.categories.len());
+            self.prefs.categories.insert(at, c);
+        }
     }
 
     /// Change a category: its name (rules and Quick Steps that use it follow), colour or
@@ -168,6 +197,8 @@ impl Session {
             None => old.keyword.clone(),
         };
         let color = color.map_or(old.color, |c| c % 8);
+        // As it was, should the rules not follow: nothing is changed halfway.
+        let (categories, quick_steps) = (self.prefs.categories.clone(), self.prefs.quick_steps.clone());
         if let Some(c) = self.prefs.categories.get_mut(at) {
             *c = Category { name: new_name.clone(), keyword: keyword.clone(), color };
         }
@@ -194,10 +225,20 @@ impl Session {
                 in_rules += rename(&mut r.actions);
             }
             if in_rules > 0 {
-                self.set_rules(rules)?;
+                // The rules as they were but for the category's name: no rule an AI agent makes
+                // (found in review: one for every account, the user's, was refused as an agent's
+                // new rule, with the category renamed and its rules not).
+                let agent = self.for_agent.replace(false);
+                let set = self.set_rules(rules);
+                self.for_agent.set(agent);
+                if let Err(e) = set {
+                    (self.prefs.categories, self.prefs.quick_steps) = (categories, quick_steps);
+                    return Err(e);
+                }
                 followed += in_rules;
             }
         }
+        self.categories_renamed();
         Ok(serde_json::json!({ "name": new_name, "keyword": keyword, "color": color, "followed": followed }))
     }
 
@@ -209,7 +250,16 @@ impl Session {
         if self.prefs.categories.len() == before {
             return Err(CmdError::Params(format!("no category called {name}")));
         }
+        self.categories_renamed();
         Ok(serde_json::json!({ "removed": name }))
+    }
+
+    /// The categories' names changed (one made, renamed or forgotten, a keyword named anew):
+    /// a list arranged by them is arranged again, under their names now (issue #456).
+    fn categories_renamed(&mut self) {
+        if self.prefs.arrange == Arrange::Categories {
+            self.refresh_list();
+        }
     }
 
     /// The category list as a file another computer (or a colleague) can import: each
