@@ -29,9 +29,10 @@ use crate::{NetError, Result};
 /// alone). Two may be listed while one key takes over from another. How the key was made and how
 /// releases are signed with it: `docs/updates.md`.
 pub const KEYS: &[&str] = &[
-    // The project's key (made 2026-11-27); its secret half is the release workflow's
-    // `MAILCRAFT_UPDATE_KEY`.
-    "RWQ8EKag3Naj3gC0lqpZDefK16t00l/3VO185Ey2T3i/gvy8TRqbJnye",
+    // FORK: the fork's own key (made 2026-12-24) in place of the project's, as its builds update
+    // from its own releases; its secret half is this repository's secret `MAILCRAFT_UPDATE_KEY`,
+    // which `fork-windows-test.yml` signs with.
+    "RWQrlQ7gOc5r2hUDCcrN98FWaW2yN1hKX1aMt52iI9HDATPDPkP6DHSN",
 ];
 
 /// The largest signature file read (minisign's are about 300 bytes).
