@@ -536,3 +536,15 @@ fn redirects() {
     assert_eq!(send(&Request::post(&base, "text/plain", b"x".to_vec(), 100)).unwrap().status, 302);
     h.join().unwrap();
 }
+
+/// A server that takes the connection and says nothing is given up after the time given for it.
+#[test]
+fn a_silent_server_is_given_up_in_the_time_given() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://127.0.0.1:{}/a.png", l.local_addr().unwrap().port())).unwrap();
+    let patience = stream::Patience { connect: Duration::from_secs(5), io: Duration::from_millis(200) };
+    let begun = Instant::now();
+    let mut s = connect_for(&url, false, patience).unwrap();
+    assert!(exchange(&mut s, &Request::get("http://127.0.0.1/a.png", 100), &url).is_err());
+    assert!(begun.elapsed() < Duration::from_secs(20), "{:?}", begun.elapsed());
+}

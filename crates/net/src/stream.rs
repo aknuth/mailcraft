@@ -19,6 +19,19 @@ pub(crate) use trust::system_verifier;
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 pub const IO_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How long a connection is waited for: to open, and for each read or write once it is.
+#[derive(Clone, Copy, Debug)]
+pub struct Patience {
+    pub connect: Duration,
+    pub io: Duration,
+}
+
+/// What a mail server, or anything else the user asked for, gets.
+pub const PATIENT: Patience = Patience { connect: CONNECT_TIMEOUT, io: IO_TIMEOUT };
+/// What a message's picture gets: one that hangs mustn't hold up the others long.
+pub const FOR_A_PICTURE: Patience = Patience { connect: Duration::from_secs(10), io: Duration::from_secs(20) };
+
 /// Per-address budget when more candidates remain. With a black-holed IPv6 route each AAAA
 /// record used to cost the full [`CONNECT_TIMEOUT`] before any A record was tried.
 const SHORT_TRY: Duration = Duration::from_secs(3);
@@ -106,7 +119,7 @@ fn attempt_order(addrs: Vec<SocketAddr>, prefer_v4: bool) -> Vec<SocketAddr> {
 
 /// Open a TCP connection, trying each resolved address in turn.
 pub fn tcp(host: &str, port: u16) -> Result<TcpStream> {
-    connect(host, port, false)
+    connect(host, port, false, PATIENT)
 }
 
 /// [`tcp`] to the internet only: never this computer, its network, or a link-local address,
@@ -114,7 +127,7 @@ pub fn tcp(host: &str, port: u16) -> Result<TcpStream> {
 /// picture address must not reach a router's or printer's web page, or a service on this
 /// computer. Checked on the addresses connected to, so a name that resolves to one is refused.
 pub fn tcp_public(host: &str, port: u16) -> Result<TcpStream> {
-    connect(host, port, true)
+    connect(host, port, true, PATIENT)
 }
 
 /// Whether an address is on the public internet: not loopback, private (RFC 1918, IPv6 unique
@@ -156,7 +169,8 @@ pub fn is_public(ip: std::net::IpAddr) -> bool {
     }
 }
 
-fn connect(host: &str, port: u16, public_only: bool) -> Result<TcpStream> {
+/// [`tcp`], or [`tcp_public`] when `public_only`, waiting as long as `patience` says.
+pub(crate) fn connect(host: &str, port: u16, public_only: bool, patience: Patience) -> Result<TcpStream> {
     // A name that doesn't resolve is almost always a mistyped or guessed server name.
     let addrs = (host, port).to_socket_addrs().map_err(|e| {
         NetError::Io(io::Error::new(
@@ -175,14 +189,14 @@ fn connect(host: &str, port: u16, public_only: bool) -> Result<TcpStream> {
     let mut left = candidates.len();
     for a in &candidates {
         left -= 1;
-        let budget = if left == 0 { CONNECT_TIMEOUT } else { SHORT_TRY };
+        let budget = if left == 0 { patience.connect } else { SHORT_TRY };
         match TcpStream::connect_timeout(a, budget) {
             Ok(s) => {
                 if v6_missed && a.is_ipv4() {
                     V4_LEADS.store(true, Ordering::Relaxed);
                 }
-                s.set_read_timeout(Some(IO_TIMEOUT))?;
-                s.set_write_timeout(Some(IO_TIMEOUT))?;
+                s.set_read_timeout(Some(patience.io))?;
+                s.set_write_timeout(Some(patience.io))?;
                 let _ = s.set_nodelay(true);
                 return Ok(s);
             }

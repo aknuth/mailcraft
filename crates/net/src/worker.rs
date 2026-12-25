@@ -178,7 +178,7 @@ pub struct Pool {
     pub opts: SyncOptions,
     /// Where ManageSieve listens on IMAP hosts (automatic replies); tests change it.
     pub sieve_port: u16,
-    /// Picture downloads, on their own thread so they never wait behind a sync.
+    /// Picture downloads, on threads of their own so they never wait behind a sync.
     fetcher: Option<Sender<String>>,
     /// Working offline: no account connects until it's turned off.
     offline: bool,

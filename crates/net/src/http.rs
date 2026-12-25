@@ -181,13 +181,14 @@ pub fn send(req: &Request) -> Result<Response> {
     send_to(req, false)
 }
 
-/// GET from the internet only ([`stream::tcp_public`]), every redirect included: what a message
-/// asks for (its pictures) never reaches this computer or its network.
-pub fn get_public(url: &str, max: usize) -> Result<Response> {
-    send_to(&Request::get(url, max), true)
+/// GET a message's picture, from the internet only ([`stream::tcp_public`]), every redirect
+/// included: what a message asks for never reaches this computer or its network. A server that
+/// hangs is given up sooner than others ([`stream::FOR_A_PICTURE`]).
+pub fn get_picture(url: &str, max: usize) -> Result<Response> {
+    follow(&Request::get(url, max), |req, url| exchange(&mut connect_for(url, true, stream::FOR_A_PICTURE)?, req, url))
 }
 
-/// Send a request to the internet only, as [`get_public`]: an address a message or a certificate
+/// Send a request to the internet only, as [`get_picture`]: an address a message or a certificate
 /// names never reaches this computer or its network.
 pub fn send_public(req: &Request) -> Result<Response> {
     send_to(req, true)
@@ -266,7 +267,12 @@ pub fn get(url: &str, max: usize) -> Result<Response> {
 /// A connection to `url`'s server: to the internet only when `public_only`
 /// ([`stream::tcp_public`]), and through TLS for `https`.
 fn connect(url: &Url, public_only: bool) -> Result<Stream> {
-    let sock = if public_only { stream::tcp_public(&url.host, url.port)? } else { stream::tcp(&url.host, url.port)? };
+    connect_for(url, public_only, stream::PATIENT)
+}
+
+/// [`connect`], waiting as long as `patience` says.
+fn connect_for(url: &Url, public_only: bool, patience: stream::Patience) -> Result<Stream> {
+    let sock = stream::connect(&url.host, url.port, public_only, patience)?;
     if url.https { stream::tls(sock, &url.host) } else { Ok(Stream::Plain(sock)) }
 }
 

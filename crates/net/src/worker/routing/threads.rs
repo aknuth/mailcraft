@@ -15,6 +15,32 @@ pub(in crate::worker) fn spawn(name: &str, f: impl FnOnce() + Send + 'static) ->
     std::thread::Builder::new().name(name.into()).spawn(f).map(drop)
 }
 
+/// Pictures loaded at the same time.
+const PICTURES_AT_ONCE: usize = 6;
+
+/// Up to `n` threads named `name` that share the work sent to them, each taking the next piece
+/// as it's done with one, until the sender goes. Fewer when the computer can't start them all;
+/// an error when it can't start any.
+fn lanes<T: Send + 'static>(name: &str, n: usize, work: impl Fn(T) + Clone + Send + 'static) -> std::io::Result<Sender<T>> {
+    let (tx, rx) = mpsc::channel::<T>();
+    let rx = Arc::new(Mutex::new(rx));
+    for i in 0..n {
+        let (rx, work) = (rx.clone(), work.clone());
+        let started = spawn(name, move || {
+            // The lock is held only while waiting for the next piece, never while working on it.
+            while let Some(next) = rx.lock().ok().and_then(|rx| rx.recv().ok()) {
+                work(next);
+            }
+        });
+        match started {
+            Err(e) if i == 0 => return Err(e),
+            Err(_) => break,
+            Ok(()) => {}
+        }
+    }
+    Ok(tx)
+}
+
 #[cfg(test)]
 thread_local! {
     /// On this (test) thread, [`spawn`] starts no thread.
@@ -93,24 +119,22 @@ impl Pool {
         }
     }
 
+    /// Load a message's picture, [`PICTURES_AT_ONCE`] at a time: one after another, a server that
+    /// hung held up every picture after it, other messages' too.
     pub(super) fn fetch_url(&mut self, url: String) {
         if self.fetcher.is_none() {
-            let (tx, rx) = mpsc::channel::<String>();
             let sink = self.sink.clone();
-            let spawned = std::thread::Builder::new().name("mail-pictures".into()).spawn(move || {
-                for url in rx {
-                    // A message's picture: from the internet only, never this computer's network.
-                    let r = crate::http::get_public(&url, MAX_PICTURE);
-                    let e = match r {
-                        Ok(resp) if resp.ok() => Event::Fetched { url, data: Some(resp.body), error: None },
-                        Ok(resp) => Event::Fetched { url, data: None, error: Some(format!("HTTP {}", resp.status)) },
-                        Err(e) => Event::Fetched { url, data: None, error: Some(e.to_string()) },
-                    };
-                    sink.emit(e);
-                }
+            let started = lanes("mail-pictures", PICTURES_AT_ONCE, move |url: String| {
+                // A message's picture: from the internet only, never this computer's network.
+                let (data, error) = match crate::http::get_picture(&url, MAX_PICTURE) {
+                    Ok(resp) if resp.ok() => (Some(resp.body), None),
+                    Ok(resp) => (None, Some(format!("HTTP {}", resp.status))),
+                    Err(e) => (None, Some(e.to_string())),
+                };
+                sink.emit(Event::Fetched { url, data, error });
             });
-            match spawned {
-                Ok(_) => self.fetcher = Some(tx),
+            match started {
+                Ok(tx) => self.fetcher = Some(tx),
                 Err(e) => return self.sink.emit(Event::Fetched { url, data: None, error: Some(e.to_string()) }),
             }
         }
@@ -326,5 +350,33 @@ impl Pool {
             let (account, host) = asked;
             self.sink.emit(Event::ProviderServers { account, host, imap: None, pop: None, smtp: None });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One picture whose server hangs holds up none of those after it.
+    #[test]
+    fn a_piece_that_hangs_holds_up_no_other() {
+        let (done, finished) = mpsc::channel();
+        let (release, hung) = mpsc::channel::<()>();
+        let hung = Arc::new(Mutex::new(hung));
+        let tx = lanes("test-lanes", 3, move |i: usize| {
+            if i == 0 {
+                let _ = hung.lock().unwrap().recv_timeout(Duration::from_secs(60));
+            }
+            let _ = done.send(i);
+        })
+        .unwrap();
+        for i in 0..10 {
+            tx.send(i).unwrap();
+        }
+        let mut others: Vec<usize> = (1..10).map(|_| finished.recv_timeout(Duration::from_secs(20)).unwrap()).collect();
+        others.sort_unstable();
+        assert_eq!(others, (1..10).collect::<Vec<_>>(), "all but the one that hangs");
+        release.send(()).unwrap();
+        assert_eq!(finished.recv_timeout(Duration::from_secs(20)).unwrap(), 0);
     }
 }
